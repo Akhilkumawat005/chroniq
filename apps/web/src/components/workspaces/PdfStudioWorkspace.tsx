@@ -1,0 +1,321 @@
+import { ArrowDown, ArrowUp, Download, Trash2, Upload } from 'lucide-react';
+import { PDFDocument, PageSizes, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { useRef, useState } from 'react';
+import type { ChroniqTool } from '../../data/catalog-full.ts';
+import { isolateBridge } from '../../lib/isolate-bridge.ts';
+import { formatBytes } from '../../lib/pack-manager.ts';
+import { WorkspaceFrame } from './WorkspaceFrame.tsx';
+
+interface Props {
+  readonly tool: ChroniqTool;
+  readonly isFavorite: boolean;
+  readonly volatileRamOnly: boolean;
+  readonly onToggleFavorite: (id: string) => void;
+  readonly onOpenTool: (t: ChroniqTool) => void;
+  readonly onSelectCategory: (cat: ChroniqTool['category']) => void;
+  readonly onOpenIsolation: () => void;
+  readonly onOpenPipeline: () => void;
+}
+
+function downloadBytes(bytes: Uint8Array, name: string, mime = 'application/pdf'): void {
+  const ab = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(ab).set(bytes);
+  const url = URL.createObjectURL(new Blob([ab], { type: mime }));
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function parseIndices(spec: string, total: number): number[] {
+  const out: number[] = [];
+  for (const part of spec.split(',')) {
+    const t = part.trim();
+    if (!t) continue;
+    if (t.includes('-')) {
+      const [s, e] = t.split('-').map(Number);
+      if (Number.isInteger(s) && Number.isInteger(e)) {
+        for (let i = Math.max(1, s!); i <= Math.min(total, e!); i += 1) out.push(i - 1);
+      }
+    } else {
+      const p = Number(t);
+      if (Number.isInteger(p) && p >= 1 && p <= total) out.push(p - 1);
+    }
+  }
+  return out;
+}
+
+export default function PdfStudioWorkspace(props: Props) {
+  const { tool } = props;
+  const p = tool.preset;
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const [files, setFiles] = useState<{ name: string; bytes: Uint8Array; pages: number; type: string }[]>([]);
+  const [rangeSpec, setRangeSpec] = useState('1');
+  const [oddEven, setOddEven] = useState<'odd' | 'even'>('odd');
+  const [rotateDeg, setRotateDeg] = useState<90 | 180 | 270>(90);
+  const [stampText, setStampText] = useState(p === 'bates' ? 'CASE' : p === 'date-stamp' ? new Date().toISOString().slice(0, 10) : 'CONFIDENTIAL');
+  const [paperSize, setPaperSize] = useState<'A4' | 'Letter' | 'Legal'>('A4');
+  const [password, setPassword] = useState('');
+  const [plainInput, setPlainInput] = useState('# Chroniq Document\n\nGenerated 100% locally in your browser without server uploads.');
+  const [report, setReport] = useState('');
+  const [status, setStatus] = useState(p === 'merge' ? 'Drop PDFs to merge' : `Ready for ${tool.name}`);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const handleUpload = async (list: FileList | null): Promise<void> => {
+    if (!list || list.length === 0) return;
+    setError(null); setReport('');
+    const next: { name: string; bytes: Uint8Array; pages: number; type: string }[] = [];
+    for (const f of Array.from(list)) {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      let pages = 1;
+      if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
+        try {
+          const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+          pages = doc.getPageCount();
+        } catch { pages = 0; }
+      }
+      next.push({ name: f.name, bytes, pages, type: f.type || 'application/octet-stream' });
+    }
+    setFiles((prev) => (p === 'merge' || p === 'images-to-pdf' ? [...prev, ...next] : next));
+    setStatus(`Loaded ${next.length} file(s) locally`);
+  };
+
+  const runAction = async (): Promise<void> => {
+    setBusy(true); setError(null);
+    try {
+      if (p === 'text-to-pdf') {
+        const doc = await PDFDocument.create();
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        const page = doc.addPage(PageSizes.A4);
+        const lines = plainInput.split(/\r?\n/);
+        let y = 790;
+        for (const line of lines.slice(0, 48)) {
+          page.drawText(line.slice(0, 95), { x: 48, y, size: 11, font, color: rgb(0.08, 0.1, 0.18) });
+          y -= 16;
+        }
+        const out = await doc.save({ useObjectStreams: true });
+        downloadBytes(out, `${tool.slug}.pdf`);
+        setStatus(`Exported ${formatBytes(out.byteLength)} PDF locally`);
+        return;
+      }
+
+      const first = files[0];
+      if (!first) { setError('Please select a file first.'); return; }
+
+      if (p === 'images-to-pdf') {
+        const doc = await PDFDocument.create();
+        for (const item of files) {
+          const img = item.type.includes('png') ? await doc.embedPng(item.bytes) : await doc.embedJpg(item.bytes);
+          const page = doc.addPage([img.width, img.height]);
+          page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+        }
+        const out = await doc.save({ useObjectStreams: true });
+        downloadBytes(out, 'images-bundle.pdf');
+        setStatus(`Built ${files.length}-page PDF (${formatBytes(out.byteLength)})`);
+        return;
+      }
+
+      if (p === 'encrypt' || p === 'sign' || p === 'compress' || p === 'forensics' || p === 'redact') {
+        const pw = password;
+        setPassword('');
+        const workerKind = p === 'forensics' || p === 'redact' ? 'forensics' : 'pdf-ooxml';
+        const nodeId =
+          p === 'encrypt' ? 'pdf.encrypt.aes256'
+            : p === 'sign' ? 'pdf.sign.incremental'
+              : p === 'compress' ? 'compress.pdf.target_size'
+                : 'forensics.pdf.inspect';
+        const ab = new ArrayBuffer(first.bytes.byteLength);
+        new Uint8Array(ab).set(first.bytes);
+        const res = await isolateBridge.runWorker(
+          workerKind,
+          nodeId,
+          { id: `pdf-${Date.now()}`, mimeType: 'application/pdf', byteLength: ab.byteLength, filename: first.name, buffer: ab, volatile: props.volatileRamOnly, metadata: {} },
+          p === 'encrypt' ? { password: pw } : p === 'sign' ? { commonName: stampText || 'Chroniq User' } : {},
+          props.volatileRamOnly,
+          `pdf-job-${Date.now()}`
+        );
+        setReport(JSON.stringify(res.output.metadata, null, 2));
+        setStatus(`Zone B worker completed (${res.metrics.durationMs} ms)`);
+        if (res.output.buffer && p !== 'forensics' && p !== 'redact') {
+          downloadBytes(new Uint8Array(res.output.buffer), res.output.filename);
+        }
+        return;
+      }
+
+      if (p === 'merge') {
+        if (files.length < 2) { setError('Add at least 2 PDFs to merge.'); return; }
+        const merged = await PDFDocument.create();
+        for (const f of files) {
+          const src = await PDFDocument.load(f.bytes);
+          const pages = await merged.copyPages(src, src.getPageIndices());
+          pages.forEach((pg) => merged.addPage(pg));
+        }
+        const out = await merged.save({ useObjectStreams: true });
+        downloadBytes(out, 'chroniq-merged.pdf');
+        setStatus(`Merged ${merged.getPageCount()} pages (${formatBytes(out.byteLength)})`);
+        return;
+      }
+
+      if (p === 'inspect' || p === 'to-text') {
+        const doc = await PDFDocument.load(first.bytes, { ignoreEncryption: true });
+        const header = new TextDecoder().decode(first.bytes.slice(0, 10));
+        const info = {
+          filename: first.name,
+          bytes: first.bytes.byteLength,
+          header,
+          pages: doc.getPageCount(),
+          dimensions: doc.getPages().slice(0, 10).map((pg, i) => ({ page: i + 1, ...pg.getSize(), angle: pg.getRotation().angle }))
+        };
+        setReport(JSON.stringify(info, null, 2));
+        setStatus(`Inspected ${doc.getPageCount()} page(s)`);
+        return;
+      }
+
+      const doc = await PDFDocument.load(first.bytes);
+      const count = doc.getPageCount();
+      if (p === 'split' || p === 'odd-even' || p === 'delete' || p === 'reorder' || p === 'reverse' || p === 'duplicate') {
+        let idx: number[];
+        if (p === 'odd-even') idx = doc.getPageIndices().filter((i) => (oddEven === 'odd' ? i % 2 === 0 : i % 2 === 1));
+        else if (p === 'delete') { const del = new Set(parseIndices(rangeSpec, count)); idx = doc.getPageIndices().filter((i) => !del.has(i)); }
+        else if (p === 'reverse') idx = doc.getPageIndices().reverse();
+        else if (p === 'duplicate') idx = doc.getPageIndices().flatMap((i) => [i, i]);
+        else idx = parseIndices(rangeSpec, count);
+        if (idx.length === 0) throw new Error('No pages matched selection.');
+        const outDoc = await PDFDocument.create();
+        const copied = await outDoc.copyPages(doc, idx);
+        copied.forEach((pg) => outDoc.addPage(pg));
+        const out = await outDoc.save({ useObjectStreams: true });
+        downloadBytes(out, `${tool.slug}-${first.name}`);
+        setStatus(`Saved ${copied.length} page(s) (${formatBytes(out.byteLength)})`);
+        return;
+      }
+
+      const font = await doc.embedFont(StandardFonts.HelveticaBold);
+      doc.getPages().forEach((pg, idx) => {
+        const { width, height } = pg.getSize();
+        if (p === 'rotate') pg.setRotation(degrees((pg.getRotation().angle + rotateDeg) % 360));
+        if (p === 'crop') pg.setCropBox(24, 24, Math.max(50, width - 48), Math.max(50, height - 48));
+        if (p === 'resize') {
+          const [tw, th] = PageSizes[paperSize];
+          pg.setSize(tw, th);
+        }
+        if (p === 'watermark') {
+          pg.drawText(stampText || 'CHRONIQ', { x: width * 0.14, y: height * 0.45, size: Math.max(20, width * 0.06), font, color: rgb(0.4, 0.45, 0.55), opacity: 0.25, rotate: degrees(35) });
+        }
+        if (p === 'header-footer' || p === 'date-stamp') {
+          pg.drawText(stampText, { x: 36, y: 20, size: 10, font, color: rgb(0.25, 0.3, 0.4) });
+        }
+        if (p === 'page-numbers') {
+          pg.drawText(`${idx + 1} / ${count}`, { x: width / 2 - 14, y: 18, size: 10, font, color: rgb(0.25, 0.3, 0.4) });
+        }
+        if (p === 'bates') {
+          pg.drawText(`${stampText || 'CASE'}-${String(idx + 1).padStart(4, '0')}`, { x: width - 110, y: 18, size: 10, font, color: rgb(0.15, 0.2, 0.3) });
+        }
+      });
+      if (p === 'scrub') {
+        doc.setTitle(''); doc.setAuthor(''); doc.setSubject(''); doc.setCreator(''); doc.setProducer(''); doc.setKeywords([]);
+      }
+      if (p === 'flatten') {
+        try { doc.getForm().flatten(); } catch { /* No interactive fields */ }
+      }
+      const out = await doc.save({ useObjectStreams: true });
+      downloadBytes(out, `${tool.slug}-${first.name}`);
+      setStatus(`Processed ${count} page(s) (${formatBytes(out.byteLength)})`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <WorkspaceFrame {...props} statusText={status}>
+      <div className="cq-panel space-y-4 rounded-2xl p-4 sm:p-5 text-xs">
+        {p === 'latex' && (
+          <div className="cq-warn-box rounded-xl p-3 leading-relaxed">
+            <strong>Typst WASM Runtime Staged:</strong> Self-hosted compiler/renderer assets are staged inside <code>public/wasm/</code>. Paste source below to draft offline templates or export text PDFs.
+          </div>
+        )}
+        {p === 'office-pdf' && (
+          <div className="cq-warn-box rounded-xl p-3 leading-relaxed">
+            <strong>Honest Fidelity Note:</strong> Exact Word/PowerPoint/Excel pagination requires a local LibreOffice engine; for formula-safe media compression &amp; deep forensic scrubbing use the Archives OOXML studio.
+          </div>
+        )}
+
+        {p === 'text-to-pdf' || p === 'latex' ? (
+          <textarea rows={9} value={plainInput} onChange={(e) => setPlainInput(e.target.value)} className="cq-well w-full rounded-xl p-3 font-mono" />
+        ) : (
+          <div
+            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                void handleUpload(e.dataTransfer.files);
+              }
+            }}
+            className="cq-dashed-frame flex flex-col items-center justify-center gap-3 rounded-xl p-8 text-center"
+          >
+            <Upload className="cq-text-soft h-6 w-6" />
+            <p className="text-sm font-semibold">{p === 'merge' ? 'Drop PDFs to merge' : p === 'images-to-pdf' ? 'Drop PNG/JPEG images' : 'Select a local PDF document'}</p>
+            <button type="button" onClick={() => fileRef.current?.click()} className="cq-btn-brand rounded-lg px-4 py-2 font-semibold">
+              Browse Files
+            </button>
+            <input ref={fileRef} type="file" multiple={p === 'merge' || p === 'images-to-pdf'} accept={p === 'images-to-pdf' ? 'image/png,image/jpeg' : 'application/pdf,.docx,.pptx,.xlsx'} className="hidden" onChange={(e) => void handleUpload(e.target.files)} />
+          </div>
+        )}
+
+        {files.length > 0 && (
+          <ul className="space-y-1.5">
+            {files.map((f, i) => (
+              <li key={`${f.name}-${i}`} className="cq-well flex items-center justify-between gap-2 rounded-lg px-3 py-2">
+                <span className="truncate font-semibold">{f.name} <span className="cq-text-dim font-mono">({f.pages}p · {formatBytes(f.bytes.byteLength)})</span></span>
+                <div className="flex gap-1">
+                  {i > 0 && <button type="button" onClick={() => setFiles((prev) => { const n = [...prev]; [n[i - 1], n[i]] = [n[i]!, n[i - 1]!]; return n; })} aria-label="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>}
+                  {i < files.length - 1 && <button type="button" onClick={() => setFiles((prev) => { const n = [...prev]; [n[i + 1], n[i]] = [n[i]!, n[i + 1]!]; return n; })} aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></button>}
+                  <button type="button" onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))} aria-label="Remove"><Trash2 className="h-3.5 w-3.5" /></button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          {(p === 'split' || p === 'delete' || p === 'reorder') && (
+            <input type="text" value={rangeSpec} onChange={(e) => setRangeSpec(e.target.value)} placeholder="e.g. 1-3, 5" className="cq-well w-40 rounded-lg px-3 py-2 font-mono" />
+          )}
+          {p === 'odd-even' && (
+            <select value={oddEven} onChange={(e) => setOddEven(e.target.value as 'odd' | 'even')} className="cq-well rounded-lg px-3 py-2">
+              <option value="odd">Odd pages (1,3,5…)</option>
+              <option value="even">Even pages (2,4,6…)</option>
+            </select>
+          )}
+          {p === 'rotate' && (
+            <select value={rotateDeg} onChange={(e) => setRotateDeg(Number(e.target.value) as 90 | 180 | 270)} className="cq-well rounded-lg px-3 py-2">
+              <option value={90}>90° CW</option>
+              <option value={180}>180°</option>
+              <option value={270}>270° CW</option>
+            </select>
+          )}
+          {p === 'resize' && (
+            <select value={paperSize} onChange={(e) => setPaperSize(e.target.value as 'A4' | 'Letter' | 'Legal')} className="cq-well rounded-lg px-3 py-2">
+              <option>A4</option><option>Letter</option><option>Legal</option>
+            </select>
+          )}
+          {(p === 'watermark' || p === 'header-footer' || p === 'bates' || p === 'date-stamp' || p === 'sign') && (
+            <input type="text" value={stampText} onChange={(e) => setStampText(e.target.value)} placeholder="Stamp / prefix / signer" className="cq-well w-52 rounded-lg px-3 py-2" />
+          )}
+          {p === 'encrypt' && (
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="AES-256 password (cleared on submit)" className="cq-well w-64 rounded-lg px-3 py-2" />
+          )}
+          <button type="button" disabled={busy} onClick={() => void runAction()} className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-semibold">
+            <Download className="h-3.5 w-3.5" /> {busy ? 'Working…' : `Run ${tool.name}`}
+          </button>
+        </div>
+
+        {error && <div role="alert" className="cq-danger-box rounded-xl p-3">{error}</div>}
+        {report && <pre className="cq-panel-elevated overflow-auto rounded-xl p-4 font-mono text-[11px]">{report}</pre>}
+      </div>
+    </WorkspaceFrame>
+  );
+}

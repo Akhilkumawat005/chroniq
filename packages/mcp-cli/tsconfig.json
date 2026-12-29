@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@workbench/core": ["../core/src/index.ts"],
+      "@workbench/engine-compress": ["../engines/compress/src/index.ts"],
+      "@workbench/engine-data-forensics": ["../engines/data-forensics/src/index.ts"],
+      "@workbench/engine-pdf-compliance": ["../engines/pdf-compliance/src/index.ts"],
+      "@workbench/engine-pii-firewall": ["../engines/pii-firewall/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

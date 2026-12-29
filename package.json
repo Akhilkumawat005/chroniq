@@ -1,0 +1,40 @@
+{
+  "name": "chroniq",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@12.31.0",
+  "scripts": {
+    "stage:assets": "node scripts/stage-assets.mjs",
+    "generate:presets": "node scripts/generate-presets.mjs",
+    "generate:sri": "node scripts/generate-sri.mjs",
+    "build:airgap": "node scripts/build-airgap-bundle.mjs",
+    "build": "pnpm --filter @workbench/core build && pnpm --filter @workbench/engine-compress build && pnpm --filter @workbench/engine-pdf-compliance build && pnpm --filter @workbench/engine-media-webcodecs build && pnpm --filter @workbench/engine-data-forensics build && pnpm --filter @workbench/engine-ai-shared build && pnpm --filter @workbench/engine-pii-firewall build && pnpm --filter @workbench/engine-bg-remove build && pnpm --filter @workbench/engine-ocr build && pnpm --filter @workbench/engine-transcribe build && pnpm --filter @workbench/plugin-sdk build && pnpm --filter @workbench/mcp-cli build && node scripts/stage-assets.mjs && node scripts/generate-presets.mjs && pnpm --filter @workbench/web build && node scripts/generate-sri.mjs",
+    "dev": "pnpm --filter @workbench/web dev",
+    "preview": "pnpm --filter @workbench/web preview",
+    "typecheck": "pnpm --filter @workbench/core typecheck && pnpm --filter @workbench/engine-compress typecheck && pnpm --filter @workbench/engine-pdf-compliance typecheck && pnpm --filter @workbench/engine-media-webcodecs typecheck && pnpm --filter @workbench/engine-data-forensics typecheck && pnpm --filter @workbench/engine-ai-shared typecheck && pnpm --filter @workbench/engine-pii-firewall typecheck && pnpm --filter @workbench/engine-bg-remove typecheck && pnpm --filter @workbench/engine-ocr typecheck && pnpm --filter @workbench/engine-transcribe typecheck && pnpm --filter @workbench/plugin-sdk typecheck && pnpm --filter @workbench/mcp-cli typecheck && pnpm --filter @workbench/web typecheck && tsc -p tsconfig.tests.json --noEmit",
+    "test:unit": "vitest run",
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "audit:static": "node scripts/audit-static.mjs",
+    "verify": "npm run typecheck && npm run test:unit && npm run build && npm run audit:static && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@msgpack/msgpack": "3.1.3",
+    "@noble/ciphers": "2.5.0",
+    "@noble/hashes": "2.5.1",
+    "@pdfsmaller/pdf-encrypt": "1.2.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "cbor-x": "1.6.12",
+    "fflate": "0.8.4",
+    "hyparquet": "1.35.3",
+    "hyparquet-writer": "0.18.12",
+    "jsdom": "31.3.0",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
+  }
+}

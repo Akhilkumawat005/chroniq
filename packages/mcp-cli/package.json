@@ -1,0 +1,28 @@
+{
+  "name": "@workbench/mcp-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "workbench-mcp": "./src/cli.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/server.ts",
+      "default": "./src/server.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@workbench/core": "workspace:*",
+    "@workbench/engine-compress": "workspace:*",
+    "@workbench/engine-data-forensics": "workspace:*",
+    "@workbench/engine-pdf-compliance": "workspace:*",
+    "@workbench/engine-pii-firewall": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

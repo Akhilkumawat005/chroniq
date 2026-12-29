@@ -1,0 +1,47 @@
+{
+  "name": "Chroniq",
+  "short_name": "Chroniq",
+  "description": "Chroniq — zero-upload, worker-isolated composable browser workbench.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/?source=file_handler",
+      "accept": {
+        "application/pdf": [".pdf"],
+        "image/png": [".png"],
+        "image/jpeg": [".jpg", ".jpeg"],
+        "image/webp": [".webp"],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "application/json": [".json", ".har"],
+        "text/csv": [".csv"],
+        "application/x-parquet": [".parquet"],
+        "video/mp4": [".mp4"],
+        "video/quicktime": [".mov"],
+        "video/webm": [".webm"]
+      }
+    }
+  ],
+  "share_target": {
+    "action": "/?source=share_target",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}

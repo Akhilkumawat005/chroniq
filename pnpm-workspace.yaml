@@ -1,0 +1,14 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "packages/engines/*"
+
+allowBuilds:
+  cbor-extract: false
+  onnxruntime-node: false
+  protobufjs: false
+  tesseract.js: false
+
+
+minimumReleaseAgeExclude:
+  - "@huggingface/transformers@4.4.0"

@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & Generated Artifacts
+dist/
+dist-airgap/
+apps/web/dist/
+apps/web/public/wasm/
+apps/web/public/presets-manifest.json
+packages/*/dist/
+packages/engines/*/dist/
+
+# Test & Verification Output
+test-results/
+playwright-report/
+coverage/
+*.tsbuildinfo
+
+# Environment & Secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+
+# OS & Editor Noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/

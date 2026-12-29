@@ -1,0 +1,33 @@
+name: Feature Request
+description: Suggest a new utility preset, engine improvement, or UX polish
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What would you like to add or improve?
+    validations:
+      required: true
+  - type: dropdown
+    id: family
+    attributes:
+      label: Tool family
+      options:
+        - Imaging
+        - Documents (PDF)
+        - Data
+        - Developer
+        - Text
+        - Design
+        - Archives
+        - Math & Time
+        - Business
+        - Social & QR
+        - Security
+        - Audio & Video
+        - Core / Shell / Docs
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Offline & privacy notes
+      description: Confirm whether this can run 100% locally without external APIs or GPL/AGPL dependencies.

@@ -1,0 +1,7 @@
+{
+  "name": "@workbench/engines",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hardened worker-isolated compute engines (Phase 2 & Phase 3)."
+}

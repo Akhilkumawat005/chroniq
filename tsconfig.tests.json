@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@workbench/core": ["./packages/core/src/index.ts"],
+      "@workbench/engine-compress": ["./packages/engines/compress/src/index.ts"],
+      "@workbench/engine-pdf-compliance": ["./packages/engines/pdf-compliance/src/index.ts"],
+      "@workbench/engine-data-forensics": ["./packages/engines/data-forensics/src/index.ts"],
+      "@workbench/engine-ai-shared": ["./packages/engines/ai-shared/src/index.ts"],
+      "@workbench/engine-pii-firewall": ["./packages/engines/pii-firewall/src/index.ts"],
+      "@workbench/engine-bg-remove": ["./packages/engines/bg-remove/src/index.ts"],
+      "@workbench/engine-ocr": ["./packages/engines/ocr/src/index.ts"],
+      "@workbench/engine-transcribe": ["./packages/engines/transcribe/src/index.ts"],
+      "@workbench/plugin-sdk": ["./packages/plugin-sdk/src/index.ts"],
+      "@workbench/mcp-cli": ["./packages/mcp-cli/src/server.ts"]
+    }
+  },
+  "include": ["tests/**/*.ts", "playwright.config.ts", "vitest.config.ts"]
+}

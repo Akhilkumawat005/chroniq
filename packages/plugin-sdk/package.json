@@ -1,0 +1,22 @@
+{
+  "name": "@workbench/plugin-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@jitl/quickjs-ng-wasmfile-release-sync": "0.32.0",
+    "@sebastianwessel/quickjs": "3.1.0",
+    "@workbench/core": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

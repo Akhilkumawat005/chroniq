@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "packs": [
+    {
+      "id": "core-shell",
+      "title": "Core Shell & Tier 0 Inspectors",
+      "tier": 0,
+      "sizeBytes": 420000,
+      "license": "MIT",
+      "description": "App shell, Recipe AST engine, magic-byte detector, SHA-256 digest & byte encoder workers.",
+      "autoInstall": true,
+      "phaseAvailable": 1,
+      "assets": []
+    },
+    {
+      "id": "compress-codecs",
+      "title": "Compression & OOXML Studio Pack",
+      "tier": 1,
+      "sizeBytes": 14680064,
+      "license": "Apache-2.0 / MIT",
+      "description": "MozJPEG, OxiPNG, libwebp, lazy AVIF, pdf-lib & fflate OOXML media optimizer (excludes GPL libimagequant).",
+      "autoInstall": false,
+      "phaseAvailable": 2,
+      "assets": []
+    },
+    {
+      "id": "pdf-compliance-typst",
+      "title": "Compliance PDF & Typst WASM Pack",
+      "tier": 1,
+      "sizeBytes": 29360128,
+      "license": "Apache-2.0 / MIT",
+      "description": "PDF.js, qpdf WASM, AES-256 locking, PAdES incremental signing, forensic scrubber, and Typst WASM.",
+      "autoInstall": false,
+      "phaseAvailable": 2,
+      "assets": []
+    },
+    {
+      "id": "duckdb-forensics",
+      "title": "DuckDB-WASM & Data Forensics Pack",
+      "tier": 1,
+      "sizeBytes": 31457280,
+      "license": "MIT",
+      "description": "Local DuckDB-WASM SQL engine, Hyparquet preview, HAR secret sanitizer & Protobuf wire decoder.",
+      "autoInstall": false,
+      "phaseAvailable": 2,
+      "assets": []
+    },
+    {
+      "id": "ai-pii-firewall",
+      "title": "Reversible Pre-LLM PII Firewall",
+      "tier": 2,
+      "sizeBytes": 293601280,
+      "license": "Apache-2.0 (GLiNER v2.1+)",
+      "description": "Local INT8 NER model + regex + AES-256-GCM encrypted token vault for safe LLM prompting.",
+      "autoInstall": false,
+      "phaseAvailable": 3,
+      "assets": []
+    },
+    {
+      "id": "ai-ben2-bg-remove",
+      "title": "BEN2 Background Removal (FP16)",
+      "tier": 2,
+      "sizeBytes": 229638144,
+      "license": "MIT",
+      "description": "On-device WebGPU/WASM matting model with alpha-checkerboard verification.",
+      "autoInstall": false,
+      "phaseAvailable": 3,
+      "assets": []
+    },
+    {
+      "id": "ai-paddle-ocr",
+      "title": "PaddleOCR PP-OCRv5/v6 + Tesseract Fallback",
+      "tier": 2,
+      "sizeBytes": 167772160,
+      "license": "Apache-2.0",
+      "description": "Offline OCR feeding PDF Searchable Layer and Sanitize-by-Reconstruction pipelines.",
+      "autoInstall": false,
+      "phaseAvailable": 3,
+      "assets": []
+    },
+    {
+      "id": "ai-moonshine-asr",
+      "title": "Moonshine Audio Transcription",
+      "tier": 2,
+      "sizeBytes": 199229440,
+      "license": "MIT (English / Streaming)",
+      "description": "Local speech-to-text chained into an interactive .srt / .vtt subtitle editor.",
+      "autoInstall": false,
+      "phaseAvailable": 3,
+      "assets": []
+    }
+  ]
+}

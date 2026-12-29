@@ -1,0 +1,33 @@
+# Multi-stage stripped air-gap static container for Chroniq
+# Build: docker build -f docker/Dockerfile.airgap -t chroniq:airgap .
+# Run:   docker run --rm --read-only --tmpfs /tmp -p 8080:8080 chroniq:airgap
+
+FROM node:24.18.0-alpine AS builder
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY apps/web/package.json ./apps/web/
+COPY packages/core/package.json ./packages/core/
+COPY packages/plugin-sdk/package.json ./packages/plugin-sdk/
+COPY packages/mcp-cli/package.json ./packages/mcp-cli/
+COPY packages/engines/compress/package.json ./packages/engines/compress/
+COPY packages/engines/pdf-compliance/package.json ./packages/engines/pdf-compliance/
+COPY packages/engines/media-webcodecs/package.json ./packages/engines/media-webcodecs/
+COPY packages/engines/data-forensics/package.json ./packages/engines/data-forensics/
+COPY packages/engines/ai-shared/package.json ./packages/engines/ai-shared/
+COPY packages/engines/pii-firewall/package.json ./packages/engines/pii-firewall/
+COPY packages/engines/bg-remove/package.json ./packages/engines/bg-remove/
+COPY packages/engines/ocr/package.json ./packages/engines/ocr/
+COPY packages/engines/transcribe/package.json ./packages/engines/transcribe/
+
+RUN corepack enable && pnpm install --frozen-lockfile
+
+COPY . .
+RUN npm run typecheck && npm run build && npm run audit:static && npm run build:airgap
+
+FROM nginxinc/nginx-unprivileged:1.27.5-alpine AS runtime
+USER 101
+COPY --chown=101:101 docker/nginx.airgap.conf /etc/nginx/conf.d/default.conf
+COPY --chown=101:101 --from=builder /app/dist-airgap /usr/share/nginx/html
+EXPOSE 8080
+CMD ["nginx", "-g", "daemon off;"]

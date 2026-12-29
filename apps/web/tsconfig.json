@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
+    "paths": {
+      "@workbench/core": ["../../packages/core/src/index.ts"],
+      "@workbench/engine-compress": ["../../packages/engines/compress/src/index.ts"],
+      "@workbench/engine-pdf-compliance": ["../../packages/engines/pdf-compliance/src/index.ts"],
+      "@workbench/engine-media-webcodecs": ["../../packages/engines/media-webcodecs/src/index.ts"],
+      "@workbench/engine-data-forensics": ["../../packages/engines/data-forensics/src/index.ts"],
+      "@workbench/engine-ai-shared": ["../../packages/engines/ai-shared/src/index.ts"],
+      "@workbench/engine-pii-firewall": ["../../packages/engines/pii-firewall/src/index.ts"],
+      "@workbench/engine-bg-remove": ["../../packages/engines/bg-remove/src/index.ts"],
+      "@workbench/engine-ocr": ["../../packages/engines/ocr/src/index.ts"],
+      "@workbench/engine-transcribe": ["../../packages/engines/transcribe/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts", "vite.sw.config.ts"]
+}

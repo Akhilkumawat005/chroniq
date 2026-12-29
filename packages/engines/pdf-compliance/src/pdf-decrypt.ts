@@ -33,15 +33,10 @@ export async function loadQpdfFactory(): Promise<QpdfFactory> {
   return candidate;
 }
 
-export async function decryptPdfWithQpdf(
-  encryptedPdf: Uint8Array,
-  password: string,
+async function initQpdf(
   wasmBinary: ArrayBuffer,
   createQpdf?: QpdfFactory
-): Promise<Uint8Array> {
-  if (encryptedPdf.byteLength === 0) {
-    throw new Error('Input PDF file is empty.');
-  }
+): Promise<{ qpdf: QpdfModuleLike; stderrLines: string[] }> {
   const factory = createQpdf ?? (await loadQpdfFactory());
   const stderrLines: string[] = [];
   let instantiateError: unknown = null;
@@ -80,6 +75,19 @@ export async function decryptPdfWithQpdf(
     settled = true;
     if (timerId !== undefined) globalThis.clearTimeout(timerId);
   });
+  return { qpdf, stderrLines };
+}
+
+export async function decryptPdfWithQpdf(
+  encryptedPdf: Uint8Array,
+  password: string,
+  wasmBinary: ArrayBuffer,
+  createQpdf?: QpdfFactory
+): Promise<Uint8Array> {
+  if (encryptedPdf.byteLength === 0) {
+    throw new Error('Input PDF file is empty.');
+  }
+  const { qpdf, stderrLines } = await initQpdf(wasmBinary, createQpdf);
 
   const inPath = '/in.pdf';
   const outPath = '/out.pdf';
@@ -102,4 +110,78 @@ export async function decryptPdfWithQpdf(
     try { qpdf.FS.unlink(inPath); } catch { /* ignore */ }
     try { qpdf.FS.unlink(outPath); } catch { /* ignore */ }
   }
+}
+
+export async function repairPdfWithQpdf(
+  pdfBytes: Uint8Array,
+  wasmBinary: ArrayBuffer,
+  createQpdf?: QpdfFactory
+): Promise<{ bytes: Uint8Array; warnings: string[]; exitCode: number; linearized: boolean; recoveryMethod: string }> {
+  if (pdfBytes.byteLength === 0) {
+    throw new Error('Input PDF file is empty.');
+  }
+  const runQpdfOnce = async (
+    input: Uint8Array,
+    args: string[]
+  ): Promise<{ bytes: Uint8Array | null; warnings: string[]; rc: number }> => {
+    const { qpdf, stderrLines } = await initQpdf(wasmBinary, createQpdf);
+    const inPath = '/in.pdf';
+    const outPath = '/out.pdf';
+    try {
+      qpdf.FS.writeFile(inPath, input);
+      const rc = qpdf.callMain([...args, inPath, outPath]);
+      let out: Uint8Array | null = null;
+      try {
+        const raw = qpdf.FS.readFile(outPath);
+        if (raw.byteLength > 0) out = new Uint8Array(raw);
+      } catch {
+        out = null;
+      }
+      return { bytes: out, warnings: stderrLines.map((l) => l.trim()).filter(Boolean).slice(0, 20), rc };
+    } finally {
+      try { qpdf.FS.unlink(inPath); } catch { /* ignore */ }
+      try { qpdf.FS.unlink(outPath); } catch { /* ignore */ }
+    }
+  };
+
+  // Pass 1: qpdf repair + linearization.
+  const pass1 = await runQpdfOnce(pdfBytes, ['--warning-exit-0', '--linearize']);
+  if ((pass1.rc === 0 || pass1.rc === 3) && pass1.bytes !== null) {
+    return { bytes: pass1.bytes, warnings: pass1.warnings, exitCode: pass1.rc, linearized: true, recoveryMethod: 'qpdf-linearize' };
+  }
+
+  // Pass 2: qpdf plain rewrite (fresh WASM instance).
+  const pass2 = await runQpdfOnce(pdfBytes, ['--warning-exit-0']);
+  if ((pass2.rc === 0 || pass2.rc === 3) && pass2.bytes !== null) {
+    return { bytes: pass2.bytes, warnings: pass2.warnings, exitCode: pass2.rc, linearized: false, recoveryMethod: 'qpdf-rewrite' };
+  }
+
+  // Pass 3: Salvage corrupt startxref/xref streams with pdf-lib full object scan, then linearize with qpdf.
+  const { PDFDocument } = await import('pdf-lib');
+  let salvaged: Uint8Array;
+  try {
+    const recovered = await PDFDocument.load(pdfBytes, { updateMetadata: false });
+    salvaged = await recovered.save({ useObjectStreams: true });
+  } catch (err) {
+    const detail = pass2.warnings.join(' ').trim();
+    throw new Error(detail.length > 0 ? detail : (err instanceof Error ? err.message : 'Unable to repair PDF.'));
+  }
+
+  const pass3 = await runQpdfOnce(salvaged, ['--warning-exit-0', '--linearize']);
+  if ((pass3.rc === 0 || pass3.rc === 3) && pass3.bytes !== null) {
+    return {
+      bytes: pass3.bytes,
+      warnings: ['Salvaged broken xref/trailer via full object rescan, then linearized with qpdf.', ...pass1.warnings],
+      exitCode: pass3.rc,
+      linearized: true,
+      recoveryMethod: 'pdflib-salvage+qpdf-linearize'
+    };
+  }
+  return {
+    bytes: salvaged,
+    warnings: ['Salvaged broken xref/trailer via full object rescan.', ...pass1.warnings],
+    exitCode: 0,
+    linearized: false,
+    recoveryMethod: 'pdflib-salvage'
+  };
 }

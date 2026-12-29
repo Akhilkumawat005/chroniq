@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import {
   buildDocxFromPositionedPages,
+  buildMarkdownFromPositionedPages,
   buildPptxFromSlidePngs,
   buildXlsxFromPositionedPages,
   convertDocxToPdf,
@@ -102,5 +103,13 @@ describe('Offline PDF ↔ Office (DOCX / PPTX / XLSX) converters', () => {
   it('rejects empty or corrupt Office archives cleanly', () => {
     expect(() => safeUnzipOffice(new Uint8Array(0))).toThrow(/empty/i);
     expect(() => safeUnzipOffice(new Uint8Array([1, 2, 3, 4]))).toThrow();
+  });
+
+  it('converts positioned PDF pages into Markdown headings and pipe tables', () => {
+    const md = buildMarkdownFromPositionedPages(SAMPLE_PAGES);
+    expect(md.headings).toBe(1);
+    expect(md.markdown).toContain('# Quarterly Revenue Report');
+    expect(md.markdown).toContain('| Product | Revenue |');
+    expect(md.markdown).toContain('| Chroniq Pro | 42500 |');
   });
 });

@@ -4,12 +4,14 @@ import { useRef, useState } from 'react';
 import {
   convertDocxToPdf,
   convertPdfToDocx,
+  convertPdfToMarkdown,
   convertPdfToPptx,
   convertPdfToXlsx,
   convertPptxToPdf,
   convertXlsxToPdf,
   loadPdfDocumentLocal
 } from '@workbench/engine-pdf-compliance';
+import { computeLineDiff, type DiffRow } from '../../lib/ops/text-ops.ts';
 import type { ChroniqTool } from '../../data/catalog-full.ts';
 import { isolateBridge } from '../../lib/isolate-bridge.ts';
 import { formatBytes } from '../../lib/pack-manager.ts';
@@ -66,7 +68,8 @@ export default function PdfStudioWorkspace(props: Props) {
   const [password, setPassword] = useState('');
   const [plainInput, setPlainInput] = useState('# Chroniq Document\n\nGenerated 100% locally in your browser without server uploads.');
   const [report, setReport] = useState('');
-  const [status, setStatus] = useState(p === 'merge' ? 'Drop PDFs to merge' : `Ready for ${tool.name}`);
+  const [compareRows, setCompareRows] = useState<DiffRow[]>([]);
+  const [status, setStatus] = useState(p === 'merge' ? 'Drop PDFs to merge' : p === 'compare' ? 'Select 2 PDFs to compare' : `Ready for ${tool.name}`);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -85,7 +88,7 @@ export default function PdfStudioWorkspace(props: Props) {
       }
       next.push({ name: f.name, bytes, pages, type: f.type || 'application/octet-stream' });
     }
-    setFiles((prev) => (p === 'merge' || p === 'images-to-pdf' ? [...prev, ...next] : next));
+    setFiles((prev) => (p === 'merge' || p === 'images-to-pdf' || p === 'compare' ? [...prev, ...next] : next));
     setStatus(`Loaded ${next.length} file(s) locally`);
   };
 
@@ -132,6 +135,65 @@ export default function PdfStudioWorkspace(props: Props) {
         setStatus(`Unlocked PDF via qpdf-wasm (${res.metrics.durationMs} ms)`);
         if (res.output.buffer) {
           downloadBytes(new Uint8Array(res.output.buffer), res.output.filename);
+        }
+        return;
+      }
+
+      if (p === 'repair') {
+        const base = import.meta.env.BASE_URL || '/';
+        const wasmRes = await fetch(`${base}wasm/pdf/qpdf.wasm`);
+        if (!wasmRes.ok) throw new Error(`Failed to load local qpdf.wasm (${wasmRes.status}).`);
+        const wasmBinary = await wasmRes.arrayBuffer();
+        const ab = new ArrayBuffer(first.bytes.byteLength);
+        new Uint8Array(ab).set(first.bytes);
+        const res = await isolateBridge.runWorker(
+          'pdf-ooxml',
+          'pdf.repair.qpdf',
+          { id: `repair-${Date.now()}`, mimeType: 'application/pdf', byteLength: ab.byteLength, filename: first.name, buffer: ab, volatile: props.volatileRamOnly, metadata: {} },
+          { wasmBinary },
+          props.volatileRamOnly,
+          `repair-job-${Date.now()}`
+        );
+        setReport(JSON.stringify({ ...res.output.metadata, warnings: res.warnings }, null, 2));
+        setStatus(`Repaired PDF via qpdf-wasm (${res.metrics.durationMs} ms)`);
+        if (res.output.buffer) {
+          downloadBytes(new Uint8Array(res.output.buffer), res.output.filename);
+        }
+        return;
+      }
+
+      if (p === 'pdf-to-markdown') {
+        const base = import.meta.env.BASE_URL || '/';
+        const stem = first.name.replace(/\.pdf$/i, '') || 'document';
+        const out = await convertPdfToMarkdown(first.bytes, `${base}wasm/pdf/pdf.worker.min.mjs`);
+        setReport(out.markdown);
+        downloadBytes(new TextEncoder().encode(out.markdown), `${stem}.md`, 'text/markdown');
+        setStatus(`Exported Markdown (${out.pages} page(s), ${out.headings} heading(s))`);
+        return;
+      }
+
+      if (p === 'compare') {
+        if (files.length < 2) { setError('Add 2 PDFs to compare side-by-side.'); return; }
+        const base = import.meta.env.BASE_URL || '/';
+        const workerSrc = `${base}wasm/pdf/pdf.worker.min.mjs`;
+        const docA = await loadPdfDocumentLocal(files[0]!.bytes, workerSrc);
+        const docB = await loadPdfDocumentLocal(files[1]!.bytes, workerSrc);
+        try {
+          const [textA, textB] = await Promise.all([docA.extractAllText(50), docB.extractAllText(50)]);
+          const diff = computeLineDiff(textA, textB);
+          const changed = diff.filter((r) => r.kind !== 'same').length;
+          setCompareRows(diff.slice(0, 400));
+          setReport(JSON.stringify({
+            fileA: { name: files[0]!.name, pages: docA.numPages, bytes: files[0]!.bytes.byteLength },
+            fileB: { name: files[1]!.name, pages: docB.numPages, bytes: files[1]!.bytes.byteLength },
+            pageDelta: docB.numPages - docA.numPages,
+            byteDelta: files[1]!.bytes.byteLength - files[0]!.bytes.byteLength,
+            changedLines: changed,
+            totalLines: diff.length
+          }, null, 2));
+          setStatus(`Compared 2 PDFs: ${changed} differing line(s) across ${Math.max(docA.numPages, docB.numPages)} page(s)`);
+        } finally {
+          await Promise.all([docA.destroy(), docB.destroy()]);
         }
         return;
       }
@@ -408,7 +470,9 @@ export default function PdfStudioWorkspace(props: Props) {
             <p className="text-sm font-semibold">
               {p === 'merge'
                 ? 'Drop PDFs to merge'
-                : p === 'images-to-pdf'
+                : p === 'compare'
+                  ? 'Select 2 PDFs to compare side-by-side'
+                  : p === 'images-to-pdf'
                   ? 'Drop PNG/JPEG images'
                   : p === 'docx-to-pdf'
                     ? 'Select a local Word (.docx) file'
@@ -424,7 +488,7 @@ export default function PdfStudioWorkspace(props: Props) {
             <input
               ref={fileRef}
               type="file"
-              multiple={p === 'merge' || p === 'images-to-pdf'}
+              multiple={p === 'merge' || p === 'images-to-pdf' || p === 'compare'}
               accept={
                 p === 'images-to-pdf'
                   ? 'image/png,image/jpeg'
@@ -491,6 +555,22 @@ export default function PdfStudioWorkspace(props: Props) {
         </div>
 
         {error && <div role="alert" className="cq-danger-box rounded-xl p-3">{error}</div>}
+        {compareRows.length > 0 && (
+          <div className="cq-panel-elevated max-h-96 overflow-auto rounded-xl p-3 font-mono text-[11px]" data-testid="pdf-compare-diff">
+            {compareRows.map((r) => (
+              <div
+                key={r.line}
+                className={`grid grid-cols-[2.5rem_1fr_1fr] gap-2 rounded px-1.5 py-0.5 ${
+                  r.kind === 'added' ? 'cq-ok-pill' : r.kind === 'removed' ? 'cq-danger-box' : r.kind === 'changed' ? 'cq-warn-box' : ''
+                }`}
+              >
+                <span className="opacity-60">{r.line}</span>
+                <span className="truncate">{r.left}</span>
+                <span className="truncate">{r.right}</span>
+              </div>
+            ))}
+          </div>
+        )}
         {report && <pre className="cq-panel-elevated overflow-auto rounded-xl p-4 font-mono text-[11px]">{report}</pre>}
       </div>
     </WorkspaceFrame>

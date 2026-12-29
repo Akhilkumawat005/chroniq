@@ -265,6 +265,66 @@ export function buildDocxFromPositionedPages(pages: readonly PositionedPdfPage[]
   return buildDocxFromPages(pages);
 }
 
+export function buildMarkdownFromPositionedPages(
+  pages: readonly PositionedPdfPage[]
+): { markdown: string; pages: number; headings: number } {
+  const allSizes = pages.flatMap((p) => p.items.map((i) => i.fontSize)).sort((a, b) => a - b);
+  const bodySize = allSizes.length > 0 ? allSizes[Math.floor(allSizes.length * 0.5)]! : 11;
+  const sections: string[] = [];
+  let headings = 0;
+
+  pages.forEach((page, pageIdx) => {
+    const lines = groupPageItemsIntoLines(page);
+    const out: string[] = [];
+    if (pageIdx > 0) out.push('---', '');
+
+    let inTable = false;
+    for (const line of lines) {
+      if (line.joined.length === 0) continue;
+      const ratio = line.fontSize / Math.max(1, bodySize);
+      if (ratio >= 1.55) {
+        if (inTable) { out.push(''); inTable = false; }
+        headings += 1;
+        out.push(`# ${line.joined}`, '');
+      } else if (ratio >= 1.25) {
+        if (inTable) { out.push(''); inTable = false; }
+        headings += 1;
+        out.push(`## ${line.joined}`, '');
+      } else if (line.cells.length >= 2) {
+        const escapedCells = line.cells.map((c) => c.text.replace(/\|/g, '\\|'));
+        if (!inTable) {
+          out.push(`| ${escapedCells.join(' | ')} |`);
+          out.push(`| ${escapedCells.map(() => '---').join(' | ')} |`);
+          inTable = true;
+        } else {
+          out.push(`| ${escapedCells.join(' | ')} |`);
+        }
+      } else {
+        if (inTable) { out.push(''); inTable = false; }
+        out.push(line.joined, '');
+      }
+    }
+    sections.push(out.join('\n').trim());
+  });
+
+  const markdown = sections.filter(Boolean).join('\n\n') || '*(No selectable text found in PDF.)*';
+  return { markdown: `${markdown}\n`, pages: pages.length, headings };
+}
+
+export async function convertPdfToMarkdown(
+  pdfBytes: Uint8Array,
+  workerSrc: string,
+  maxPages = 50
+): Promise<{ markdown: string; pages: number; headings: number }> {
+  const doc = await loadPdfDocumentLocal(pdfBytes, workerSrc);
+  try {
+    const pages = await doc.extractPositionedPages(maxPages);
+    return buildMarkdownFromPositionedPages(pages);
+  } finally {
+    await doc.destroy();
+  }
+}
+
 function colIndexToLetters(idx: number): string {
   let n = idx + 1;
   let out = '';

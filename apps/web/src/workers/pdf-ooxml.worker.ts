@@ -5,6 +5,7 @@ import {
   decryptPdfWithQpdf,
   encryptPdfAes256,
   generateLocalSignerIdentity,
+  repairPdfWithQpdf,
   signPdfIncremental
 } from '@workbench/engine-pdf-compliance';
 
@@ -130,6 +131,36 @@ workerScope.addEventListener('message', (event: MessageEvent<WorkerRequest>) => 
             durationMs: Math.max(1, Math.round(performance.now() - start))
           },
           warnings: []
+        };
+      } else if (req.nodeId === 'pdf.repair.qpdf') {
+        const wasmBinary = req.config.wasmBinary;
+        if (!(wasmBinary instanceof ArrayBuffer)) {
+          throw new Error('Missing pre-fetched qpdf.wasm binary buffer.');
+        }
+        const repaired = await repairPdfWithQpdf(bytes, wasmBinary);
+        const outBuf = copyToAb(repaired.bytes);
+        result = {
+          output: {
+            id: `${req.input.id}:repaired`,
+            mimeType: 'application/pdf',
+            byteLength: outBuf.byteLength,
+            filename: `repaired-${req.input.filename}`,
+            buffer: outBuf,
+            volatile: req.volatileRamOnly,
+            metadata: {
+              engine: 'qpdf-wasm (Apache-2.0)',
+              linearized: repaired.linearized,
+              recoveryMethod: repaired.recoveryMethod,
+              exitCode: repaired.exitCode,
+              warningsCount: repaired.warnings.length
+            }
+          },
+          metrics: {
+            inputBytes: bytes.byteLength,
+            outputBytes: outBuf.byteLength,
+            durationMs: Math.max(1, Math.round(performance.now() - start))
+          },
+          warnings: repaired.warnings
         };
       } else if (req.nodeId === 'pdf.encrypt.aes256') {
         const pw = typeof req.config.password === 'string' ? req.config.password : '';

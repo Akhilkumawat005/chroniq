@@ -129,7 +129,7 @@ export function AiStudioPanel({ volatileRamOnly, onOpenPackManager }: AiStudioPa
       <div className="wb-surface rounded-2xl p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Phase 3 On-Device AI Packs (Tier 2)</h1>
+            <h1 className="text-xl font-semibold tracking-tight">On-Device AI Packs</h1>
             <p className="wb-text-muted mt-1 text-sm">
               Zero auto-download. All ONNX/WebGPU models are gated behind the Offline Pack Manager with two-step WebGPU → WASM fallback and mandatory <code>dispose()</code> cleanup.
             </p>

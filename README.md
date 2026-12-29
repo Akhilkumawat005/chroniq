@@ -7,6 +7,13 @@
   </p>
 
   <p>
+    <a href="https://akhilkumawat005.github.io/chroniq/"><strong>Live Demo →</strong></a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/Akhilkumawat005/chroniq/actions/workflows/release.yml"><img alt="CI" src="https://github.com/Akhilkumawat005/chroniq/actions/workflows/release.yml/badge.svg" /></a>
+    <a href="https://github.com/Akhilkumawat005/chroniq/actions/workflows/pages.yml"><img alt="GitHub Pages" src="https://github.com/Akhilkumawat005/chroniq/actions/workflows/pages.yml/badge.svg" /></a>
+  </p>
+
+  <p>
     <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-09090b?style=flat-square" />
     <img alt="Tools: 572" src="https://img.shields.io/badge/tools-572%20local-2563eb?style=flat-square" />
     <img alt="TypeScript Strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square" />
@@ -44,7 +51,7 @@ Chroniq is built around a **different architecture**:
 - **No Weak Shims or Legacy Crypto** — real WASM image codecs (MozJPEG, OxiPNG, WebP Sharp YUV, lazy AVIF), PDF 2.0 AES-256 (`V=5/R=6`, never RC4), incremental PKCS#7 signing, OWASP Argon2id + AES-256-GCM, and pure TypeScript ISO/IEC 18004 QR codes.
 - **Mandatory Output Guards** — monotonic **no-bloat guard** on every compressor and **250 MB ZIP-bomb RAM guard** on every archive/OOXML parser.
 - **Dual-Mode Storage** — streams large files in 2 MB OPFS chunks with automatic cleanup, or lock **Private Mode** to refuse all disk/storage writes and zeroize sensitive RAM buffers (`0x00`).
-- **Tiered Offline Architecture** — instant core shell (`chroniq-tier0-v2` Service Worker), lazy WASM codecs on demand, and explicit opt-in gates for every Tier 2 AI model pack (`0` auto-downloaded AI bytes).
+- **Tiered Offline Architecture** — instant core shell (`chroniq-tier0-v3` Service Worker), lazy WASM codecs on demand, and explicit opt-in gates for every Tier 2 AI model pack (`0` auto-downloaded AI bytes).
 - **Supply-Chain Verified** — exact-pinned npm versions (zero `^`, `~`, or `"latest"`), zero inline `<script>` / `style=`, zero `blob:` workers, 40-char SHA-pinned GitHub Actions, SHA-384 SRI manifest, CycloneDX SBOM, and Sigstore SLSA v1.1 provenance.
 
 ---
@@ -74,7 +81,7 @@ Chroniq is built around a **different architecture**:
 flowchart LR
   User["Browser User"] --> ZoneA["Zone A · App Shell (connect-src 'self')"]
   ZoneA --> Catalog["572 Tools & 11 Lazy Workspaces"]
-  ZoneA --> SW["Tiered Service Worker (chroniq-tier0-v2)"]
+  ZoneA --> SW["Tiered Service Worker (chroniq-tier0-v3)"]
   ZoneA --> Storage["OPFS 2 MB Chunks / Volatile RAM (0x00 wipe)"]
   ZoneA -->|postMessage RPC| ZoneB["Zone B · Isolated Frame (connect-src 'none')"]
   ZoneB --> Workers["Dedicated Web Workers (WASM / Crypto / PDF / Forensics / PII)"]
@@ -133,7 +140,9 @@ npm run test:e2e       # Offline Playwright E2E asserting 0 outbound network req
 
 ## Free Live Deployment (GitHub Pages)
 
-Chroniq is 100% static (no backend server, database, or API keys) and deploys directly to **GitHub Pages** at **\$0**:
+Live site: **https://akhilkumawat005.github.io/chroniq/**
+
+Chroniq is 100% static (no backend server, database, or API keys) and deploys directly to **GitHub Pages** at **$0**:
 
 1. Ensure the GitHub repository is **Public**.
 2. Go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.

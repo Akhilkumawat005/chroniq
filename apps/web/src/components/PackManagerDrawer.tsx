@@ -68,7 +68,7 @@ export function PackManagerDrawer({
       >
         <div className="wb-border flex items-center justify-between border-b pb-3">
           <div className="flex items-center gap-2">
-            <HardDriveDownload className="h-4 w-4 text-teal-500" />
+            <HardDriveDownload className="h-4 w-4 text-blue-500" />
             <h2 className="text-base font-semibold">Offline Downloads</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close pack manager">
@@ -96,7 +96,7 @@ export function PackManagerDrawer({
               disabled={volatileRamOnly || quota?.persisted === true}
               className="wb-accent-soft rounded px-2.5 py-1 text-xs font-medium disabled:opacity-50"
             >
-              {volatileRamOnly ? 'Blocked in Volatile Mode' : 'Request Persistent Storage'}
+              {volatileRamOnly ? 'Blocked in Private Mode' : 'Request Persistent Storage'}
             </button>
           </div>
         </div>
@@ -134,15 +134,15 @@ export function PackManagerDrawer({
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
-                    {pack.phaseAvailable > 1 ? (
-                      <span className="wb-surface rounded px-2 py-1 text-[10px] font-medium">
-                        Phase {pack.phaseAvailable}
-                      </span>
-                    ) : installed ? (
+                    {installed ? (
                       <span className="wb-accent-soft rounded px-2 py-1 text-[10px] font-semibold">
-                        Cached
+                        {pack.tier === 0 ? 'Built-in' : 'Cached'}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="wb-surface rounded px-2 py-1 text-[10px] font-medium">
+                        {pack.tier === 2 ? 'Opt-in AI' : 'On demand'}
+                      </span>
+                    )}
                     {pack.tier > 0 && installedIds.includes(pack.id) && (
                       <button
                         type="button"

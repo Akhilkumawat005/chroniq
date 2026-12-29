@@ -35,7 +35,7 @@
     { "slug": "argon2id-derive", "title": "Argon2id Key Derivation (OWASP)", "studio": "data-forensics", "tier": 0, "description": "@noble/hashes Argon2id enforcing m>=19456 KiB, t>=2, p>=1 with 16B salt.", "recipeNode": "crypto.kdf.argon2id", "status": "ready" },
     { "slug": "aes-256-gcm-encrypt", "title": "Encrypt Payload with AES-256-GCM", "studio": "data-forensics", "tier": 0, "description": "@noble/ciphers AES-256-GCM with Argon2id/PBKDF2-600k & .fill(0) key wiping.", "recipeNode": "crypto.aes.gcm", "status": "ready" },
     { "slug": "hash-sha256-sha512-blake3", "title": "Compute SHA-256 / SHA-512 / BLAKE3", "studio": "data-forensics", "tier": 0, "description": "Real audited @noble/hashes digests — zero toy/stub shims.", "recipeNode": "crypto.hash.multi", "status": "ready" },
-    { "slug": "anonymize-pii-for-chatgpt", "title": "Anonymize PII for ChatGPT/Claude", "studio": "ai-tier2", "tier": 2, "description": "Phase 3 opt-in Tier 2 reversible PII firewall with encrypted token vault.", "recipeNode": "ai.pii.firewall", "status": "phase3" },
-    { "slug": "remove-image-background", "title": "AI Background Removal (BEN2 FP16)", "studio": "ai-tier2", "tier": 2, "description": "Phase 3 opt-in Tier 2 MIT BEN2 WebGPU/WASM matting model.", "recipeNode": "ai.bg.ben2", "status": "phase3" }
+    { "slug": "anonymize-pii-for-chatgpt", "title": "Anonymize PII for ChatGPT/Claude", "studio": "ai-tier2", "tier": 2, "description": "Opt-in Tier 2 reversible PII firewall with encrypted token vault.", "recipeNode": "ai.pii.firewall", "status": "phase3" },
+    { "slug": "remove-image-background", "title": "AI Background Removal (BEN2 FP16)", "studio": "ai-tier2", "tier": 2, "description": "Opt-in Tier 2 MIT BEN2 WebGPU/WASM matting model.", "recipeNode": "ai.bg.ben2", "status": "phase3" }
   ]
 }

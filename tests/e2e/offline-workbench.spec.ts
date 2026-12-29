@@ -82,7 +82,7 @@ test('Chroniq offline E2E renders dark/light UI, searches 572 tools, runs QR/JSO
   // Presets -> HAR Sanitizer -> side-by-side diff
   await page.getByTestId('nav-home').click();
   await page.getByTestId('home-page').getByRole('button', { name: 'Quick presets' }).click();
-  await expect(page.getByTestId('preset-directory')).toContainText('Preset Route Generator (36 Routes');
+  await expect(page.getByTestId('preset-directory')).toContainText('Quick Presets (36 Workflows');
   await page.getByTestId('launch-preset-sanitize-har-file').click();
   await page.getByTestId('run-har-sample').click();
   await expect(page.getByTestId('har-diff-view')).toContainText('[REDACTED_COOKIE]');
@@ -95,8 +95,9 @@ test('Chroniq offline E2E renders dark/light UI, searches 572 tools, runs QR/JSO
   await page.getByTestId('run-pii-rehydrate').click();
   await expect(page.getByTestId('pii-rehydrated-output')).toContainText('alex.rivera@acme-demo.test');
 
-  // P2P Drop & Air-Gap QR drawer
+  // P2P Drop & Scannable Air-Gap QR drawer
   await page.getByTestId('p2p-button').click();
+  await expect(page.getByTestId('optical-qr-svg')).toBeVisible();
   await expect(page.getByText(/WBQ1:1\//)).toBeVisible();
   await page.getByLabel('Close P2P drop drawer').click();
 

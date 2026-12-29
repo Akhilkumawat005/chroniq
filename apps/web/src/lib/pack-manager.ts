@@ -44,7 +44,7 @@ export async function listInstalledCachePackIds(): Promise<readonly string[]> {
   const keys = await caches.keys();
   const ids: string[] = [];
   for (const key of keys) {
-    if (key === 'wb-tier0-v1') ids.push('core-shell');
+    if (key.startsWith('chroniq-tier0-') || key === 'wb-tier0-v1') ids.push('core-shell');
     if (key.startsWith('wb-pack-')) ids.push(key.slice('wb-pack-'.length));
   }
   return ids;

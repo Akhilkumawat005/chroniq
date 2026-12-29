@@ -22,7 +22,7 @@ const STUDIO_FILTERS = [
   { id: 'pdf-compliance', label: 'PDF & Scrubber' },
   { id: 'media-webcodecs', label: 'Media WebCodecs' },
   { id: 'data-forensics', label: 'SQL & Forensics' },
-  { id: 'ai-tier2', label: 'AI Packs (P3)' }
+  { id: 'ai-tier2', label: 'Offline AI' }
 ] as const;
 
 export function PresetDirectory({ onLaunchPreset }: PresetDirectoryProps) {
@@ -49,7 +49,7 @@ export function PresetDirectory({ onLaunchPreset }: PresetDirectoryProps) {
     <section className="space-y-4" data-testid="preset-directory">
       <div className="wb-surface rounded-2xl p-5">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Preset Route Generator ({presets.length} Routes → 4 Hardened Studios)
+          Quick Presets ({presets.length} Workflows → Shared Local Engines)
         </h1>
         <p className="wb-text-muted mt-1 text-sm">
           Every landing route projects directly onto a shared worker-isolated core engine — zero duplicated thin tool wrappers.
@@ -105,7 +105,7 @@ export function PresetDirectory({ onLaunchPreset }: PresetDirectoryProps) {
                 data-testid={`launch-preset-${preset.slug}`}
                 className="wb-accent-soft inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium"
               >
-                <span>{preset.status === 'ready' ? 'Open Studio' : 'Phase 3'}</span>
+                <span>{preset.status === 'ready' ? 'Open Studio' : 'Opt-in AI'}</span>
                 <ArrowRight className="h-3 w-3" />
               </button>
             </div>

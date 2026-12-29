@@ -86,7 +86,7 @@ export function DropOverlay({ onFilesSelected }: DropOverlayProps) {
       className="wb-backdrop fixed inset-0 z-50 flex items-center justify-center p-6"
     >
       <div className="wb-surface flex max-w-md flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-teal-500 p-10 text-center shadow-xl">
-        <UploadCloud className="h-10 w-10 text-teal-500" />
+        <UploadCloud className="h-10 w-10 text-blue-500" />
         <h2 className="text-lg font-semibold">Drop files to inspect locally</h2>
         <p className="wb-text-muted text-sm">
           Processed strictly inside your browser tab via Dedicated Web Workers and magic-byte detection. Zero uploads.

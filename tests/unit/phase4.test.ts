@@ -8,6 +8,7 @@ import {
 } from '@workbench/plugin-sdk';
 import { assertOfflineAllowed, createWorkbenchMcpServer, isOfflineEnforced } from '@workbench/mcp-cli';
 import {
+  buildScannableOpticalQr,
   decodeOpticalQrFrames,
   encodeOpticalQrFrames
 } from '../../apps/web/src/lib/optical-qr.ts';
@@ -86,6 +87,11 @@ describe('Optical Air-Gap QR Transfer & PWA Overwrite Confirmation', () => {
     const payload = new TextEncoder().encode('Air-gapped secret handoff payload '.repeat(6));
     const frames = await encodeOpticalQrFrames(payload, 48);
     expect(frames.length).toBeGreaterThan(2);
+    const qr = buildScannableOpticalQr(frames[0]!.encoded);
+    expect(qr.version).toBeGreaterThanOrEqual(1);
+    expect(qr.modules.length).toBe(qr.size * qr.size);
+    // Top-left finder pattern corner must be dark (real ISO/IEC 18004 QR code).
+    expect(qr.modules[0]).toBe(true);
     const decoded = await decodeOpticalQrFrames(frames.map((f) => f.encoded));
     expect(new TextDecoder().decode(decoded)).toBe(new TextDecoder().decode(payload));
 

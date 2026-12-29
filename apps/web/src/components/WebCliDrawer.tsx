@@ -34,7 +34,7 @@ export function WebCliDrawer({ open, onClose, recipe, shareFragment }: WebCliDra
       >
         <div className="wb-border flex items-center justify-between border-b pb-3">
           <div className="flex items-center gap-2">
-            <TerminalSquare className="h-4 w-4 text-teal-500" />
+            <TerminalSquare className="h-4 w-4 text-blue-500" />
             <h2 className="text-base font-semibold">Web-CLI Progressive Disclosure</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close Web-CLI drawer">
@@ -43,7 +43,7 @@ export function WebCliDrawer({ open, onClose, recipe, shareFragment }: WebCliDra
         </div>
 
         <p className="wb-text-muted mt-3 text-xs leading-relaxed">
-          Every visual step compiles to this strict JSON recipe AST (compatible with the Phase 4 local stdio MCP CLI). Sharing uses the <code>#recipe=</code> URL fragment so nothing ever leaves your browser.
+          Every visual step compiles to this strict JSON recipe AST (compatible with the local stdio MCP CLI). Sharing uses the <code>#recipe=</code> URL fragment so nothing ever leaves your browser.
         </p>
 
         <div className="mt-4 flex items-center justify-between">

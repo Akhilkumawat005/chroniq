@@ -32,11 +32,14 @@
 - [x] Hardened crypto only: PDF 2.0 AES-256 (`V=5/R=6`), incremental PKCS#7 detached signing, `@noble/hashes` Argon2id (OWASP `m>=19456,t>=2,p>=1`) & PBKDF2-HMAC-SHA256 (`>= 600,000`), `@noble/ciphers` AES-256-GCM, BLAKE3/SHA-512/SHA-256.
 - [x] Tier 2 AI zero auto-download: local-only `Transformers.js` v4 lock (`allowRemoteModels = false`), two-step WebGPU → WASM fallback, mandatory `unload()`/`dispose()` cleanup, fail-closed `PACK_NOT_INSTALLED` gates.
 - [x] PWA `file_handlers` + `share_target` (`window.launchQueue.setConsumer()`, magic-byte validation, explicit overwrite confirmation).
-- [x] P2P Phone Drop drawer with zero hardcoded remote signaling servers + animated air-gap `WBQ1:` optical QR handoff.
+- [x] P2P Phone Drop drawer with zero hardcoded remote signaling servers + animated air-gap `WBQ1:` real scannable ISO/IEC 18004 optical QR handoff.
 - [x] Sandboxed Plugin SDK (`@sebastianwessel/quickjs` + `@jitl/quickjs-ng-wasmfile-release-sync` inside QuickJS-WASM with `allowFetch: false`, `allowFs: false`, `fetchAdapter` fail-closed + `globalThis.fetch` undefined lock, timeout, 3-crash/5-min circuit breaker, `<iframe sandbox="allow-scripts">` forbidding `allow-same-origin`).
 - [x] Local stdio MCP CLI (`packages/mcp-cli`) with `OFFLINE=true` fail-closed guard and lazy per-tool `await import(...)`.
 - [x] `docker/Dockerfile.airgap` + `docker/nginx.airgap.conf` (non-root UID 101, read-only container ready, zero marketing assets).
-- [x] `.github/workflows/release.yml` — all 5 GitHub Actions pinned to real verified 40-char commit SHAs, generating SHA-384 SRI manifest, CycloneDX SBOM, and Sigstore-signed SLSA v1.1 provenance attestation.
+- [x] `.github/workflows/release.yml` & `.github/workflows/pages.yml` — all 8 unique GitHub Actions pinned to real verified 40-char commit SHAs, generating SHA-384 SRI manifest, CycloneDX SBOM, Sigstore-signed SLSA v1.1 provenance attestation, and live GitHub Pages deployment (`https://akhilkumawat005.github.io/chroniq/`).
+- [x] Verified green CI runs on commit `43c0bce`:
+  - `Release & Supply-Chain Verification`: run `52503328877` (all 18 steps passed, including Playwright offline E2E, CycloneDX SBOM, and Sigstore SLSA v1.1 provenance attestation).
+  - `Deploy Chroniq to GitHub Pages`: run `52503328852` (`build` and `deploy` passed).
 
 ---
 

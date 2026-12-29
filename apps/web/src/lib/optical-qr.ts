@@ -1,4 +1,5 @@
 import { sha256Hex } from '@workbench/core';
+import { encodeQrMatrix, type QrMatrixResult } from './ops/qr-barcode.ts';
 
 export const OPTICAL_QR_PREFIX = 'WBQ1';
 
@@ -112,7 +113,15 @@ export async function decodeOpticalQrFrames(
 }
 
 /**
- * Generates a deterministic 21x21 visual matrix preview for optical frame rendering (no external QR CDN).
+ * Encodes a WBQ1 optical frame into a real scannable ISO/IEC 18004 QR code (ECC Level M, v1–v6).
+ * Zero external QR CDN calls.
+ */
+export function buildScannableOpticalQr(frameText: string): QrMatrixResult {
+  return encodeQrMatrix(frameText);
+}
+
+/**
+ * Generates a deterministic 21x21 visual matrix preview for legacy callers (no external QR CDN).
  */
 export function buildOpticalMatrix(frameText: string, size = 21): readonly boolean[] {
   const cells: boolean[] = new Array(size * size).fill(false);

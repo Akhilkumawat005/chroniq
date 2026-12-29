@@ -179,7 +179,7 @@ export function StudioWorkbench({ initialTab = 'har', volatileRamOnly }: StudioW
   return (
     <section className="space-y-4" data-testid="studio-workbench">
       <div className="wb-surface rounded-2xl p-5">
-        <h1 className="text-xl font-semibold tracking-tight">Phase 2 Flagship Studios</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Pro Studios</h1>
         <p className="wb-text-muted mt-1 text-sm">
           Every operation below runs inside Zone B (<code>connect-src 'none'</code>) Dedicated Web Workers. Zero uploads, zero weak shims.
         </p>

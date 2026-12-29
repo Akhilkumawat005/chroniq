@@ -35,8 +35,12 @@ export default function SocialQrWorkspace(props: Props) {
   const { tool } = props;
   const p = tool.preset;
 
+  const defaultUrl =
+    typeof window !== 'undefined' && window.location.href.startsWith('http')
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'http://127.0.0.1:4179/';
   const [payload, setPayload] = useState(
-    p === 'ean13' ? '590123412345' : p === 'code39' ? 'CHRONIQ-2026' : p === 'wifi-qr' ? 'MyNetwork' : 'Hello from Chroniq!'
+    p === 'ean13' ? '590123412345' : p === 'code39' ? 'CHRONIQ-2026' : p === 'wifi-qr' ? 'MyNetwork' : p === 'vcard-qr' ? defaultUrl : defaultUrl
   );
   const [wifiPass, setWifiPass] = useState('example-passphrase');
   const [vcardName, setVcardName] = useState('Chroniq User');
@@ -86,9 +90,16 @@ export default function SocialQrWorkspace(props: Props) {
         {qrData !== null && (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-[1fr_auto] items-start">
             <div className="space-y-3">
-              <input type="text" value={payload} onChange={(e) => setPayload(e.target.value)} className="cq-well w-full rounded-lg px-3 py-2 font-mono" aria-label="QR payload" />
+              <input type="text" value={payload} onChange={(e) => setPayload(e.target.value)} placeholder="Enter a link or text" className="cq-well w-full rounded-lg px-3 py-2 font-mono" aria-label="QR payload" />
               {p === 'wifi-qr' && <input type="text" value={wifiPass} onChange={(e) => setWifiPass(e.target.value)} placeholder="Wi-Fi Password" className="cq-well w-full rounded-lg px-3 py-2 font-mono" />}
               {p === 'vcard-qr' && <input type="text" value={vcardName} onChange={(e) => setVcardName(e.target.value)} placeholder="Full Name" className="cq-well w-full rounded-lg px-3 py-2" />}
+              {p === 'qr' && (
+                <p className={/^https?:\/\/\S+$/i.test(payload.trim()) ? 'font-medium text-emerald-500' : 'cq-text-dim'}>
+                  {/^https?:\/\/\S+$/i.test(payload.trim())
+                    ? 'Clickable link — phones will offer to open it directly.'
+                    : 'Plain text — start with https:// to make it a clickable link on phones.'}
+                </p>
+              )}
               <p className="cq-text-dim">ISO/IEC 18004 Byte Mode · ECC Level M · Versions 1–10 (up to 213 UTF-8 bytes) · Auto best mask.</p>
               {!qrData.ok && <div className="cq-danger-box rounded-lg p-2">{qrData.error}</div>}
             </div>

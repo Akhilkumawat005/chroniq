@@ -14,8 +14,12 @@ interface P2pDropDrawerProps {
 }
 
 export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
+  const defaultPageUrl =
+    typeof window !== 'undefined' && window.location.href.startsWith('http')
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'http://127.0.0.1:4179/';
   const [mode, setMode] = useState<'plain' | 'optical' | 'webrtc'>('plain');
-  const [payloadText, setPayloadText] = useState('Chroniq Air-Gap Drop Payload');
+  const [payloadText, setPayloadText] = useState(defaultPageUrl);
   const [frames, setFrames] = useState<readonly OpticalQrFrame[]>([]);
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -45,7 +49,8 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
   }, [playing, mode, frames.length]);
 
   const activeFrame = frames[frameIndex];
-  const qrPayload = mode === 'plain' ? payloadText : (activeFrame?.encoded ?? roomCode);
+  const isClickableUrl = /^https?:\/\/\S+$/i.test(payloadText.trim());
+  const qrPayload = mode === 'plain' ? payloadText.trim() : (activeFrame?.encoded ?? roomCode);
 
   const qrResult = useMemo(() => {
     if (qrPayload.length === 0) return { qr: null, path: '', error: 'Enter text or a link to generate a QR code.' };
@@ -135,9 +140,35 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
               rows={2}
               value={payloadText}
               onChange={(e) => setPayloadText(e.target.value)}
+              placeholder="Enter a link or text"
               aria-label="Optical QR payload text"
               className="wb-surface-muted w-full rounded-lg p-2 font-mono text-xs outline-none"
             />
+            {mode === 'plain' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className={isClickableUrl ? 'text-emerald-500 font-medium' : 'wb-text-muted'}>
+                  {isClickableUrl
+                    ? 'Clickable link — phones will offer to open it'
+                    : 'Plain text — start with https:// for a clickable link'}
+                </span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPayloadText(defaultPageUrl)}
+                    className="wb-surface-muted rounded px-2 py-0.5 hover:opacity-90"
+                  >
+                    This page
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayloadText('')}
+                    className="wb-surface-muted rounded px-2 py-0.5 hover:opacity-90"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="wb-surface-muted flex flex-col items-center rounded-xl p-4">
               {qrResult.qr !== null ? (
                 <svg

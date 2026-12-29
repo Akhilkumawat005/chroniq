@@ -1,7 +1,15 @@
 import { ArrowDown, ArrowUp, Download, Trash2, Upload } from 'lucide-react';
 import { PDFDocument, PageSizes, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { useRef, useState } from 'react';
-import { loadPdfDocumentLocal } from '@workbench/engine-pdf-compliance';
+import {
+  convertDocxToPdf,
+  convertPdfToDocx,
+  convertPdfToPptx,
+  convertPdfToXlsx,
+  convertPptxToPdf,
+  convertXlsxToPdf,
+  loadPdfDocumentLocal
+} from '@workbench/engine-pdf-compliance';
 import type { ChroniqTool } from '../../data/catalog-full.ts';
 import { isolateBridge } from '../../lib/isolate-bridge.ts';
 import { formatBytes } from '../../lib/pack-manager.ts';
@@ -124,6 +132,50 @@ export default function PdfStudioWorkspace(props: Props) {
         setStatus(`Unlocked PDF via qpdf-wasm (${res.metrics.durationMs} ms)`);
         if (res.output.buffer) {
           downloadBytes(new Uint8Array(res.output.buffer), res.output.filename);
+        }
+        return;
+      }
+
+      if (p === 'pdf-to-docx' || p === 'pdf-to-pptx' || p === 'pdf-to-xlsx') {
+        const base = import.meta.env.BASE_URL || '/';
+        const workerSrc = `${base}wasm/pdf/pdf.worker.min.mjs`;
+        const stem = first.name.replace(/\.pdf$/i, '') || 'document';
+        if (p === 'pdf-to-docx') {
+          const out = await convertPdfToDocx(first.bytes, workerSrc);
+          downloadBytes(out.bytes, `${stem}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+          setReport(JSON.stringify({ output: `${stem}.docx`, pages: out.pages, paragraphs: out.paragraphs, bytes: out.bytes.byteLength }, null, 2));
+          setStatus(`Exported editable DOCX (${out.paragraphs} paragraphs, ${formatBytes(out.bytes.byteLength)})`);
+        } else if (p === 'pdf-to-pptx') {
+          const out = await convertPdfToPptx(first.bytes, workerSrc);
+          downloadBytes(out.bytes, `${stem}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+          setReport(JSON.stringify({ output: `${stem}.pptx`, slides: out.slides, bytes: out.bytes.byteLength, mode: '16:9 image-backed slides' }, null, 2));
+          setStatus(`Exported ${out.slides}-slide PPTX (${formatBytes(out.bytes.byteLength)})`);
+        } else {
+          const out = await convertPdfToXlsx(first.bytes, workerSrc);
+          downloadBytes(out.bytes, `${stem}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+          setReport(JSON.stringify({ output: `${stem}.xlsx`, sheets: out.sheets, rows: out.rows, bytes: out.bytes.byteLength }, null, 2));
+          setStatus(`Exported XLSX workbook (${out.sheets} sheet(s), ${out.rows} rows)`);
+        }
+        return;
+      }
+
+      if (p === 'docx-to-pdf' || p === 'pptx-to-pdf' || p === 'xlsx-to-pdf') {
+        const stem = first.name.replace(/\.(docx|pptx|xlsx)$/i, '') || 'document';
+        if (p === 'docx-to-pdf') {
+          const out = await convertDocxToPdf(first.bytes);
+          downloadBytes(out.bytes, `${stem}.pdf`, 'application/pdf');
+          setReport(JSON.stringify({ output: `${stem}.pdf`, paragraphs: out.paragraphs, images: out.images, bytes: out.bytes.byteLength }, null, 2));
+          setStatus(`Converted DOCX → PDF (${out.paragraphs} paragraphs, ${formatBytes(out.bytes.byteLength)})`);
+        } else if (p === 'pptx-to-pdf') {
+          const out = await convertPptxToPdf(first.bytes);
+          downloadBytes(out.bytes, `${stem}.pdf`, 'application/pdf');
+          setReport(JSON.stringify({ output: `${stem}.pdf`, slides: out.slides, images: out.images, bytes: out.bytes.byteLength }, null, 2));
+          setStatus(`Converted PPTX → PDF (${out.slides} slides, ${formatBytes(out.bytes.byteLength)})`);
+        } else {
+          const out = await convertXlsxToPdf(first.bytes);
+          downloadBytes(out.bytes, `${stem}.pdf`, 'application/pdf');
+          setReport(JSON.stringify({ output: `${stem}.pdf`, sheets: out.sheets, rows: out.rows, bytes: out.bytes.byteLength }, null, 2));
+          setStatus(`Converted XLSX → PDF (${out.sheets} sheet(s), ${out.rows} rows)`);
         }
         return;
       }
@@ -325,6 +377,19 @@ export default function PdfStudioWorkspace(props: Props) {
   return (
     <WorkspaceFrame {...props} statusText={status}>
       <div className="cq-panel space-y-4 rounded-2xl p-4 sm:p-5 text-xs">
+        {['pdf-to-docx', 'pdf-to-pptx', 'pdf-to-xlsx', 'docx-to-pdf', 'pptx-to-pdf', 'xlsx-to-pdf'].includes(p) && (
+          <div className="cq-warn-box rounded-xl p-3 leading-relaxed">
+            <strong>Offline Best-Effort Converter:</strong>{' '}
+            {p === 'pdf-to-pptx'
+              ? 'Renders every PDF page as a crisp 16:9 image slide inside a real .pptx file (exact look, non-editable text).'
+              : p === 'pdf-to-docx'
+                ? 'Extracts editable paragraphs, headings & page breaks into a real .docx. Complex magazine columns/vector art are simplified compared to server-side LibreOffice.'
+                : p === 'pdf-to-xlsx'
+                  ? 'Clusters x/y text coordinates into spreadsheet columns/rows inside a real .xlsx. Best for clean digital PDF tables (not scanned photos).'
+                  : 'Converts OOXML text, headings, cached values, and embedded PNG/JPEG media directly in the browser with a 250 MB ZIP-bomb guard. Pixel-exact MS Office layout pagination still requires desktop/server LibreOffice.'}
+          </div>
+        )}
+
         {p === 'text-to-pdf' ? (
           <textarea rows={9} value={plainInput} onChange={(e) => setPlainInput(e.target.value)} className="cq-well w-full rounded-xl p-3 font-mono" />
         ) : (
@@ -340,11 +405,40 @@ export default function PdfStudioWorkspace(props: Props) {
             className="cq-dashed-frame flex flex-col items-center justify-center gap-3 rounded-xl p-8 text-center"
           >
             <Upload className="cq-text-soft h-6 w-6" />
-            <p className="text-sm font-semibold">{p === 'merge' ? 'Drop PDFs to merge' : p === 'images-to-pdf' ? 'Drop PNG/JPEG images' : 'Select a local PDF document'}</p>
+            <p className="text-sm font-semibold">
+              {p === 'merge'
+                ? 'Drop PDFs to merge'
+                : p === 'images-to-pdf'
+                  ? 'Drop PNG/JPEG images'
+                  : p === 'docx-to-pdf'
+                    ? 'Select a local Word (.docx) file'
+                    : p === 'pptx-to-pdf'
+                      ? 'Select a local PowerPoint (.pptx) file'
+                      : p === 'xlsx-to-pdf'
+                        ? 'Select a local Excel (.xlsx) file'
+                        : 'Select a local PDF document'}
+            </p>
             <button type="button" onClick={() => fileRef.current?.click()} className="cq-btn-brand rounded-lg px-4 py-2 font-semibold">
               Browse Files
             </button>
-            <input ref={fileRef} type="file" multiple={p === 'merge' || p === 'images-to-pdf'} accept={p === 'images-to-pdf' ? 'image/png,image/jpeg' : 'application/pdf'} className="hidden" onChange={(e) => void handleUpload(e.target.files)} />
+            <input
+              ref={fileRef}
+              type="file"
+              multiple={p === 'merge' || p === 'images-to-pdf'}
+              accept={
+                p === 'images-to-pdf'
+                  ? 'image/png,image/jpeg'
+                  : p === 'docx-to-pdf'
+                    ? '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                    : p === 'pptx-to-pdf'
+                      ? '.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation'
+                      : p === 'xlsx-to-pdf'
+                        ? '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                        : 'application/pdf'
+              }
+              className="hidden"
+              onChange={(e) => void handleUpload(e.target.files)}
+            />
           </div>
         )}
 

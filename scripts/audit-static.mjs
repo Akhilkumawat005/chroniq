@@ -13,7 +13,7 @@ const ALLOWED_URL_PREFIXES = [
   'http://www.w3.org/1999/xhtml',
   'http://www.w3.org/1998/Math/MathML',
   'http://www.w3.org/XML/1998/namespace',
-  'http://schemas.openxmlformats.org/package/2006/metadata/core-properties',
+  'http://schemas.openxmlformats.org/',
   'http://127.0.0.1',
   'http://localhost',
   'https://localhost'

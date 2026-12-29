@@ -4,6 +4,7 @@ export * from './scrubber.ts';
 export * from './pdf-encrypt.ts';
 export * from './pdf-decrypt.ts';
 export * from './pdf-render.ts';
+export * from './office-convert.ts';
 export * from './pdf-sign.ts';
 export * from './pdf-reconstruct.ts';
 

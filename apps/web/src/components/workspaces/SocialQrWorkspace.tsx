@@ -1,5 +1,5 @@
-import { Download } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Download, Upload } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import type { ChroniqTool } from '../../data/catalog-full.ts';
 import { encodeCode39Bits, encodeEan13Bars, encodeQrMatrix, qrMatrixToSvgPath } from '../../lib/ops/qr-barcode.ts';
 import { WorkspaceFrame } from './WorkspaceFrame.tsx';
@@ -44,6 +44,9 @@ export default function SocialQrWorkspace(props: Props) {
   );
   const [wifiPass, setWifiPass] = useState('example-passphrase');
   const [vcardName, setVcardName] = useState('Chroniq User');
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [scanResult, setScanResult] = useState('');
+  const [scanError, setScanError] = useState<string | null>(null);
   const [cardTitle, setCardTitle] = useState('Zero-Upload Browser Studio');
   const [cardAccent, setCardAccent] = useState('#38bdf8');
   const [cardBg, setCardBg] = useState('#070b14');
@@ -128,9 +131,56 @@ export default function SocialQrWorkspace(props: Props) {
         )}
 
         {p === 'qr-scan' && (
-          <div className="cq-warn-box rounded-xl p-4 leading-relaxed">
-            <strong>Runtime Probe:</strong> Browser native <code>BarcodeDetector</code> API is{' '}
-            {typeof window !== 'undefined' && 'BarcodeDetector' in window ? 'available on this browser.' : 'unavailable in this engine (Chromium/Android supported).'}
+          <div className="space-y-3">
+            <div className="cq-dashed-frame flex flex-col items-center gap-3 rounded-xl p-6 text-center">
+              <Upload className="cq-text-soft h-6 w-6" />
+              <p className="text-sm font-semibold">Upload a QR image to decode locally</p>
+              <p className="cq-text-dim max-w-md">
+                Native browser <code>BarcodeDetector</code> API is{' '}
+                {typeof window !== 'undefined' && 'BarcodeDetector' in window ? 'available on this browser.' : 'unavailable in this engine (Chromium/Android/macOS supported). For air-gapped WBQ1 frames, use Send → Multi-Frame → Receive.'}
+              </p>
+              <button
+                type="button"
+                disabled={typeof window === 'undefined' || !('BarcodeDetector' in window)}
+                onClick={() => fileRef.current?.click()}
+                className="cq-btn-brand rounded-lg px-4 py-2 font-semibold disabled:opacity-45"
+              >
+                Choose QR Image
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setScanError(null);
+                  setScanResult('');
+                  void (async () => {
+                    try {
+                      const Detector = (window as unknown as {
+                        BarcodeDetector?: new (opts: { formats: string[] }) => {
+                          detect: (src: ImageBitmap) => Promise<{ rawValue: string }[]>;
+                        };
+                      }).BarcodeDetector;
+                      if (!Detector) throw new Error('BarcodeDetector API is not available in this browser.');
+                      const bmp = await createImageBitmap(f);
+                      try {
+                        const hits = await new Detector({ formats: ['qr_code'] }).detect(bmp);
+                        setScanResult(hits.length > 0 ? hits.map((h) => h.rawValue).join('\n') : 'No QR code detected in image.');
+                      } finally {
+                        bmp.close();
+                      }
+                    } catch (err) {
+                      setScanError(err instanceof Error ? err.message : String(err));
+                    }
+                  })();
+                }}
+              />
+            </div>
+            {scanError && <div role="alert" className="cq-danger-box rounded-xl p-3">{scanError}</div>}
+            {scanResult && <pre className="cq-panel-elevated rounded-xl p-4 font-mono text-xs whitespace-pre-wrap break-all">{scanResult}</pre>}
           </div>
         )}
 

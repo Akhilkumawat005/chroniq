@@ -235,7 +235,6 @@ const RAW_TOOLS: readonly ToolTuple[] = [
   ['text-to-pdf', 'Text to PDF Generator', 'pdf', 'pdf', 'text-to-pdf', 'pdf.edit', 0, 'Typeset plain text into paginated PDF pages.'],
   ['markdown-to-pdf', 'Markdown to PDF', 'pdf', 'pdf', 'text-to-pdf', 'pdf.edit', 0, 'Convert Markdown notes into clean PDF sheets.'],
   ['html-to-pdf', 'HTML Text to PDF', 'pdf', 'pdf', 'text-to-pdf', 'pdf.edit', 0, 'Strip markup and render structured text PDF.'],
-  ['latex-editor', 'Typst / LaTeX Editor', 'pdf', 'pdf', 'latex', 'pdf.typst.wasm', 1, 'Offline technical typesetting workspace (Typst WASM).'],
 
   // ===================== DATA (40+ capabilities) =====================
   ['json-formatter', 'JSON Formatter & Validator', 'data', 'data', 'json-format', 'data.json.format', 0, 'Beautify, validate, sort keys & inspect JSON trees.', true],

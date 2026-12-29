@@ -32,15 +32,106 @@ export default function MediaAudioWorkspace(props: Props) {
   const [peaks, setPeaks] = useState<number[]>([]);
   const [info, setInfo] = useState('');
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [captureError, setCaptureError] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
   const [status, setStatus] = useState('Pure Web Audio & local frame inspection — zero server upload');
 
   const timerRef = useRef<number | null>(null);
+  const liveVideoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
 
   useEffect(() => () => {
     if (timerRef.current !== null) window.clearInterval(timerRef.current);
     try { oscRef.current?.stop(); } catch { /* Already stopped */ }
     void synthCtxRef.current?.close();
+    try { recorderRef.current?.stop(); } catch { /* Already stopped */ }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
   }, []);
+
+  const stopCapture = (): void => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      recorderRef.current.stop();
+    }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (liveVideoRef.current) liveVideoRef.current.srcObject = null;
+    setCapturing(false);
+  };
+
+  const startCapture = async (): Promise<void> => {
+    setCaptureError(null);
+    stopCapture();
+    try {
+      const md = navigator.mediaDevices;
+      if (!md) throw new Error('MediaDevices API is unavailable in this browser.');
+      let stream: MediaStream;
+      if (p === 'screen-rec') {
+        stream = await md.getDisplayMedia({ video: true, audio: true });
+      } else if (p === 'voice-rec') {
+        stream = await md.getUserMedia({ audio: true });
+      } else {
+        stream = await md.getUserMedia({ video: true, audio: tool.slug === 'webcam-recorder' });
+      }
+      streamRef.current = stream;
+      setCapturing(true);
+      if (liveVideoRef.current && p !== 'voice-rec') {
+        liveVideoRef.current.srcObject = stream;
+        void liveVideoRef.current.play();
+      }
+      if (tool.slug !== 'webcam-photo') {
+        chunksRef.current = [];
+        const mime = p === 'voice-rec' ? 'audio/webm' : 'video/webm';
+        const rec = MediaRecorder.isTypeSupported(mime)
+          ? new MediaRecorder(stream, { mimeType: mime })
+          : new MediaRecorder(stream);
+        rec.ondataavailable = (ev) => {
+          if (ev.data.size > 0) chunksRef.current.push(ev.data);
+        };
+        rec.onstop = () => {
+          if (chunksRef.current.length === 0) return;
+          const blob = new Blob(chunksRef.current, { type: rec.mimeType || mime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${tool.slug}.webm`;
+          a.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          setStatus(`Saved local recording (${blob.size} bytes)`);
+        };
+        rec.start();
+        recorderRef.current = rec;
+        setStatus(`Recording ${tool.name} locally — zero upload`);
+      } else {
+        setStatus('Live camera ready — click Capture Photo');
+      }
+    } catch (err) {
+      setCaptureError(err instanceof Error ? err.message : String(err));
+      setCapturing(false);
+    }
+  };
+
+  const snapWebcamPhoto = (): void => {
+    const vid = liveVideoRef.current;
+    if (!vid || vid.videoWidth === 0) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = vid.videoWidth;
+    canvas.height = vid.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(vid, 0, 0);
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'webcam-photo.png';
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus(`Captured ${vid.videoWidth}×${vid.videoHeight} PNG photo locally`);
+    }, 'image/png');
+  };
 
   const stopSynth = (): void => {
     if (timerRef.current !== null) {
@@ -220,8 +311,33 @@ export default function MediaAudioWorkspace(props: Props) {
             )}
           </div>
         ) : isCapture ? (
-          <div className="cq-warn-box rounded-xl p-4 leading-relaxed">
-            <strong>Explicit Permission Required:</strong> Media capture ({tool.name}) never starts automatically and never uploads streams. Click your browser&apos;s built-in screen/mic/camera prompt only when ready.
+          <div className="space-y-3">
+            <p className="cq-text-dim leading-relaxed">
+              Starts only when you click the button below. Streams stay strictly inside this tab and download directly to your device.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!capturing ? (
+                <button type="button" onClick={() => void startCapture()} className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-semibold">
+                  <Play className="h-3.5 w-3.5" />
+                  {tool.slug === 'webcam-photo' ? 'Open Camera' : p === 'screen-rec' ? 'Start Screen Recording' : p === 'voice-rec' ? 'Start Mic Recording' : 'Start Webcam Recording'}
+                </button>
+              ) : (
+                <>
+                  {tool.slug === 'webcam-photo' && (
+                    <button type="button" onClick={snapWebcamPhoto} className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-semibold">
+                      <Camera className="h-3.5 w-3.5" /> Capture PNG Photo
+                    </button>
+                  )}
+                  <button type="button" onClick={stopCapture} className="cq-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-semibold">
+                    <Square className="h-3.5 w-3.5" /> {tool.slug === 'webcam-photo' ? 'Close Camera' : 'Stop & Download'}
+                  </button>
+                </>
+              )}
+            </div>
+            {p !== 'voice-rec' && (
+              <video ref={liveVideoRef} autoPlay muted playsInline className={capturing ? 'cq-canvas-preview' : 'hidden'} />
+            )}
+            {captureError && <div role="alert" className="cq-danger-box rounded-xl p-3">{captureError}</div>}
           </div>
         ) : isVideo ? (
           <div className="space-y-3">

@@ -44,50 +44,6 @@
       "autoInstall": false,
       "phaseAvailable": 2,
       "assets": []
-    },
-    {
-      "id": "ai-pii-firewall",
-      "title": "Reversible Pre-LLM PII Firewall",
-      "tier": 2,
-      "sizeBytes": 293601280,
-      "license": "Apache-2.0 (GLiNER v2.1+)",
-      "description": "Local INT8 NER model + regex + AES-256-GCM encrypted token vault for safe LLM prompting.",
-      "autoInstall": false,
-      "phaseAvailable": 3,
-      "assets": []
-    },
-    {
-      "id": "ai-ben2-bg-remove",
-      "title": "BEN2 Background Removal (FP16)",
-      "tier": 2,
-      "sizeBytes": 229638144,
-      "license": "MIT",
-      "description": "On-device WebGPU/WASM matting model with alpha-checkerboard verification.",
-      "autoInstall": false,
-      "phaseAvailable": 3,
-      "assets": []
-    },
-    {
-      "id": "ai-paddle-ocr",
-      "title": "PaddleOCR PP-OCRv5/v6 + Tesseract Fallback",
-      "tier": 2,
-      "sizeBytes": 167772160,
-      "license": "Apache-2.0",
-      "description": "Offline OCR feeding PDF Searchable Layer and Sanitize-by-Reconstruction pipelines.",
-      "autoInstall": false,
-      "phaseAvailable": 3,
-      "assets": []
-    },
-    {
-      "id": "ai-moonshine-asr",
-      "title": "Moonshine Audio Transcription",
-      "tier": 2,
-      "sizeBytes": 199229440,
-      "license": "MIT (English / Streaming)",
-      "description": "Local speech-to-text chained into an interactive .srt / .vtt subtitle editor.",
-      "autoInstall": false,
-      "phaseAvailable": 3,
-      "assets": []
     }
   ]
 }

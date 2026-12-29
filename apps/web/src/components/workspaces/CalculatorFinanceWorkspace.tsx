@@ -31,14 +31,61 @@ interface Props {
   readonly onOpenPipeline: () => void;
 }
 
+const CALC_DEFAULTS: Readonly<Record<string, readonly [number, number, number, string, string, string]>> = {
+  emi: [500000, 8.5, 60, 'Principal', 'Annual Rate (%)', 'Tenure (months)'],
+  sip: [5000, 12, 10, 'Monthly Deposit', 'Expected Return (%)', 'Duration (years)'],
+  cagr: [10000, 18000, 5, 'Start Value', 'End Value', 'Years'],
+  'simple-int': [10000, 8, 3, 'Principal', 'Rate (%)', 'Years'],
+  'compound-int': [10000, 8, 5, 'Principal', 'Annual Rate (%)', 'Years'],
+  rule72: [10000, 9, 0, 'Amount', 'Annual Return (%)', 'Unused'],
+  inflation: [1000, 6, 10, 'Current Cost', 'Inflation (%)', 'Years'],
+  savings: [12000, 0, 12, 'Goal Amount', 'Unused', 'Months'],
+  salary: [60000, 0, 0, 'Annual Salary', 'Unused', 'Unused'],
+  discount: [1000, 20, 0, 'Original Price', 'Discount (%)', 'Unused'],
+  vat: [1000, 18, 0, 'Net Amount', 'Tax (%)', 'Unused'],
+  tip: [120, 15, 4, 'Bill Total', 'Tip (%)', 'People'],
+  'unit-price': [120, 500, 750, 'Price', 'Pack A Qty', 'Pack B Qty'],
+  fuel: [300, 15, 100, 'Distance (km)', 'Efficiency (km/L)', 'Fuel Price / L'],
+  electricity: [500, 8, 0.15, 'Power (W)', 'Hours / Day', 'Cost / kWh'],
+  bmi: [70, 175, 0, 'Weight (kg)', 'Height (cm)', 'Unused'],
+  calorie: [70, 175, 26, 'Weight (kg)', 'Height (cm)', 'Age (years)'],
+  pace: [10, 50, 0, 'Distance (km)', 'Time (min)', 'Unused'],
+  percent: [1000, 15, 0, 'Value A', 'Percent / Value B', 'Unused'],
+  'percent-chg': [100, 125, 0, 'Initial Value', 'New Value', 'Unused'],
+  ratio: [16, 9, 0, 'Value A', 'Value B', 'Unused'],
+  proportion: [2, 5, 10, 'A', 'B', 'C'],
+  modulo: [17, 5, 0, 'Dividend', 'Divisor', 'Unused'],
+  gcd: [48, 18, 0, 'Integer A', 'Integer B', 'Unused'],
+  prime: [97, 0, 0, 'Integer', 'Unused', 'Unused'],
+  factorial: [12, 0, 0, 'n (0–170)', 'Unused', 'Unused'],
+  log: [1000, 10, 0, 'Value', 'Base', 'Unused'],
+  quadratic: [1, -3, 2, 'a (x²)', 'b (x)', 'c'],
+  roman: [2026, 0, 0, 'Number (1–3999)', 'Unused', 'Unused'],
+  words: [2026, 0, 0, 'Number', 'Unused', 'Unused'],
+  margin: [60, 100, 0, 'Cost', 'Revenue', 'Unused'],
+  markup: [60, 100, 0, 'Cost', 'Selling Price', 'Unused'],
+  breakeven: [10000, 50, 30, 'Fixed Costs', 'Unit Price', 'Unit Cost'],
+  roi: [1000, 1450, 0, 'Invested', 'Returned', 'Unused'],
+  roas: [500, 2200, 0, 'Ad Spend', 'Ad Revenue', 'Unused'],
+  cpc: [500, 250, 0, 'Ad Spend', 'Clicks', 'Unused'],
+  cpm: [500, 100000, 0, 'Ad Spend', 'Impressions', 'Unused'],
+  ctr: [10000, 320, 0, 'Impressions', 'Clicks', 'Unused'],
+  conv: [500, 24, 0, 'Visits', 'Conversions', 'Unused'],
+  commission: [25000, 8, 0, 'Sales Total', 'Rate (%)', 'Unused'],
+  revenue: [250, 49, 0, 'Units', 'Unit Price', 'Unused'],
+  freelance: [80000, 30, 48, 'Target Annual', 'Billable Hrs/Wk', 'Weeks/Yr'],
+  'invoice-hours': [12, 95, 0, 'Hours', 'Hourly Rate', 'Unused']
+};
+
 export default function CalculatorFinanceWorkspace(props: Props) {
   const { tool } = props;
   const p = tool.preset;
+  const def = CALC_DEFAULTS[p] ?? [100000, 8.5, 60, 'Input A', 'Input B', 'Input C'];
 
   const [expr, setExpr] = useState('sqrt(144) + (2^5) * 3');
-  const [a, setA] = useState(100000);
-  const [b, setB] = useState(8.5);
-  const [c, setC] = useState(60);
+  const [a, setA] = useState(def[0]);
+  const [b, setB] = useState(def[1]);
+  const [c, setC] = useState(def[2]);
   const [baseIn, setBaseIn] = useState('255');
   const [dateA, setDateA] = useState('2026-01-01');
   const [dateB, setDateB] = useState('2026-12-31');
@@ -289,9 +336,9 @@ export default function CalculatorFinanceWorkspace(props: Props) {
             )}
             {!['sci', 'base', 'date-diff', 'working-days', 'add-days', 'age', 'week', 'timestamp', 'timezone'].includes(p) && !isUnitConverter && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">Input A</span><input type="number" step="any" value={a} onChange={(e) => setA(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
-                <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">Input B</span><input type="number" step="any" value={b} onChange={(e) => setB(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
-                <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">Input C</span><input type="number" step="any" value={c} onChange={(e) => setC(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
+                <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">{def[3]}</span><input type="number" step="any" value={a} onChange={(e) => setA(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
+                <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">{def[4]}</span><input type="number" step="any" value={b} onChange={(e) => setB(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
+                <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">{def[5]}</span><input type="number" step="any" value={c} onChange={(e) => setC(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
               </div>
             )}
 

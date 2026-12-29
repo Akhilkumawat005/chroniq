@@ -28,11 +28,11 @@
       "evidence": ["tests/unit/pipeline-executor.test.ts", "tests/unit/recipe-codec.test.ts"]
     },
     {
-      "id": "catalog-566-tools",
+      "id": "catalog-565-tools",
       "area": "web",
       "status": "verified",
-      "title": "566 unique tools across 12 families projected into 11 lazy workspaces",
-      "acceptance": "All 566 tool IDs unique, zero brand contamination, unbundled/non-viable stubs removed, multi-token search works, lazy chunking keeps main.js ~142 kB gzip.",
+      "title": "565 unique tools across 12 families projected into 11 lazy workspaces",
+      "acceptance": "All 565 tool IDs unique, zero brand contamination, zero dead stubs, realistic defaults across calculators, real device capture buttons, multi-token search works.",
       "evidence": ["tests/unit/catalog-full.test.ts", "tests/e2e/offline-workbench.spec.ts"]
     },
     {

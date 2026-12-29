@@ -59,7 +59,7 @@ export default function SecurityCryptoWorkspace(props: Props) {
   const p = tool.preset;
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const [text, setText] = useState('Sensitive secret payload');
+  const [text, setText] = useState(p === 'x509' ? '' : 'Sensitive secret payload');
   const [password, setPassword] = useState('');
   const [output, setOutput] = useState('');
   const [error, setError] = useState<string | null>(null);

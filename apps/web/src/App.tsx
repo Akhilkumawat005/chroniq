@@ -440,7 +440,7 @@ export function App() {
             <Suspense fallback={<div className="cq-panel mx-auto max-w-4xl rounded-2xl p-10 text-center text-sm cq-text-dim">Loading local engine workspace…</div>}>
               {activeTool.workspace === 'image' && <ImageStudioWorkspace key={activeTool.id} {...commonWsProps} volatileRamOnly={volatileRamOnly} />}
               {activeTool.workspace === 'pdf' && <PdfStudioWorkspace key={activeTool.id} {...commonWsProps} volatileRamOnly={volatileRamOnly} />}
-              {activeTool.workspace === 'data' && <DataStudioWorkspace key={activeTool.id} {...commonWsProps} />}
+              {activeTool.workspace === 'data' && <DataStudioWorkspace key={activeTool.id} {...commonWsProps} volatileRamOnly={volatileRamOnly} />}
               {activeTool.workspace === 'dev' && <DeveloperWorkspace key={activeTool.id} {...commonWsProps} />}
               {activeTool.workspace === 'text' && <TextWorkspace key={activeTool.id} {...commonWsProps} />}
               {activeTool.workspace === 'design' && <DesignWorkspace key={activeTool.id} {...commonWsProps} />}

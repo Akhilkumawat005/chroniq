@@ -59,6 +59,7 @@ export default function ImageStudioWorkspace(props: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [file, setFile] = useState<{ name: string; type: string; bytes: Uint8Array } | null>(null);
+  const [extraFiles, setExtraFiles] = useState<{ name: string; type: string; bytes: Uint8Array }[]>([]);
   const [format, setFormat] = useState<ImageTargetFormat>(p === 'to-png' ? 'oxipng' : p === 'to-webp' ? 'webp' : 'jpeg');
   const [quality, setQuality] = useState(78);
   const [intensity, setIntensity] = useState(55);
@@ -89,12 +90,57 @@ export default function ImageStudioWorkspace(props: Props) {
     const w = Math.max(1, Math.round((bmp.width * activeScale) / 100));
     const h = Math.max(1, Math.round((bmp.height * activeScale) / 100));
     const canvas = canvasRef.current ?? document.createElement('canvas');
-    canvas.width = p === 'caption' ? w : w;
-    canvas.height = p === 'caption' ? h + 48 : h;
+    const isMockup = p === 'mockup-browser' || p === 'mockup-laptop' || p === 'mockup-phone';
+    if (p === 'crop') {
+      const cw = Math.max(1, Math.round(w * 0.8));
+      const ch = Math.max(1, Math.round(h * 0.8));
+      canvas.width = cw;
+      canvas.height = ch;
+    } else if (isMockup) {
+      const padX = p === 'mockup-phone' ? 28 : 36;
+      const topBar = p === 'mockup-phone' ? 42 : 44;
+      const bottomPad = p === 'mockup-laptop' ? 56 : p === 'mockup-phone' ? 36 : 24;
+      canvas.width = w + padX * 2;
+      canvas.height = h + topBar + bottomPad;
+    } else {
+      canvas.width = w;
+      canvas.height = p === 'caption' ? h + 48 : h;
+    }
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D canvas unavailable.');
 
-    if (p === 'circle-crop') {
+    if (p === 'crop') {
+      ctx.drawImage(bmp, bmp.width * 0.1, bmp.height * 0.1, bmp.width * 0.8, bmp.height * 0.8, 0, 0, canvas.width, canvas.height);
+    } else if (isMockup) {
+      const padX = p === 'mockup-phone' ? 28 : 36;
+      const topBar = p === 'mockup-phone' ? 42 : 44;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(padX - 10, topBar - 30, w + 20, h + 40, p === 'mockup-phone' ? 28 : 14);
+      ctx.fill();
+      if (p === 'mockup-phone') {
+        ctx.fillStyle = '#020617';
+        ctx.beginPath();
+        ctx.roundRect(canvas.width / 2 - 42, 18, 84, 14, 7);
+        ctx.fill();
+      } else {
+        ['#fb7185', '#fbbf24', '#34d399'].forEach((col, idx) => {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(padX + 12 + idx * 18, topBar - 14, 5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      ctx.drawImage(bmp, padX, topBar, w, h);
+      if (p === 'mockup-laptop') {
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.roundRect(12, topBar + h + 16, canvas.width - 24, 18, 9);
+        ctx.fill();
+      }
+    } else if (p === 'circle-crop') {
       ctx.save();
       ctx.beginPath();
       ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
@@ -145,10 +191,69 @@ export default function ImageStudioWorkspace(props: Props) {
 
     bmp.close();
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const filtered = activeFilter === 'none' ? imgData : applyImageFilter(imgData, activeFilter, activeIntensity);
+    let filtered = activeFilter === 'none' ? imgData : applyImageFilter(imgData, activeFilter, activeIntensity);
+    if (p === 'compare') {
+      const orig = new ImageData(new Uint8ClampedArray(imgData.data), imgData.width, imgData.height);
+      const splitData = new ImageData(new Uint8ClampedArray(filtered.data), filtered.width, filtered.height);
+      const splitX = Math.floor(imgData.width * (activeIntensity / 100));
+      for (let y = 0; y < imgData.height; y += 1) {
+        for (let x = 0; x < splitX; x += 1) {
+          const i = (y * imgData.width + x) * 4;
+          splitData.data[i] = orig.data[i]!;
+          splitData.data[i + 1] = orig.data[i + 1]!;
+          splitData.data[i + 2] = orig.data[i + 2]!;
+          splitData.data[i + 3] = orig.data[i + 3]!;
+        }
+      }
+      filtered = splitData;
+    }
     ctx.putImageData(filtered, 0, 0);
+    if (p === 'compare') {
+      const splitX = Math.floor(canvas.width * (activeIntensity / 100));
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(splitX - 1, 0, 2, canvas.height);
+    }
     setPreviewMeta(`${canvas.width} × ${canvas.height}px (${((canvas.width * canvas.height) / 1e6).toFixed(2)} MP) · ${formatBytes(raw.byteLength)}`);
     return filtered;
+  };
+
+  const renderStitched = async (list: { name: string; type: string; bytes: Uint8Array }[]): Promise<void> => {
+    const bitmaps = await Promise.all(list.map(async (item) => {
+      const ab = new ArrayBuffer(item.bytes.byteLength);
+      new Uint8Array(ab).set(item.bytes);
+      return createImageBitmap(new Blob([ab], { type: item.type }));
+    }));
+    const canvas = canvasRef.current ?? document.createElement('canvas');
+    const vertical = p === 'stitch-v';
+    canvas.width = vertical ? Math.max(...bitmaps.map((b) => b.width)) : bitmaps.reduce((s, b) => s + b.width, 0);
+    canvas.height = vertical ? bitmaps.reduce((s, b) => s + b.height, 0) : Math.max(...bitmaps.map((b) => b.height));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('2D canvas unavailable.');
+    let offset = 0;
+    for (const bmp of bitmaps) {
+      ctx.drawImage(bmp, vertical ? 0 : offset, vertical ? offset : 0);
+      offset += vertical ? bmp.height : bmp.width;
+      bmp.close();
+    }
+    setPreviewMeta(`Stitched ${bitmaps.length} images → ${canvas.width} × ${canvas.height}px`);
+    setStatus(`Stitched ${bitmaps.length} images locally (${vertical ? 'vertical' : 'horizontal'})`);
+  };
+
+  const runSplitDownload = async (): Promise<void> => {
+    const canvas = canvasRef.current;
+    if (!canvas || !file) return;
+    const halfW = Math.max(1, Math.floor(canvas.width / 2));
+    for (const [label, sx] of [['left', 0], ['right', halfW]] as const) {
+      const part = document.createElement('canvas');
+      part.width = halfW;
+      part.height = canvas.height;
+      const pctx = part.getContext('2d');
+      if (!pctx) continue;
+      pctx.drawImage(canvas, sx, 0, halfW, canvas.height, 0, 0, halfW, canvas.height);
+      const blob = await new Promise<Blob>((resolve, reject) => part.toBlob((b) => (b ? resolve(b) : reject(new Error('Split failed'))), 'image/png'));
+      downloadBytes(new Uint8Array(await blob.arrayBuffer()), `${file.name.replace(/\.[^.]+$/, '')}-${label}.png`, 'image/png');
+    }
+    setStatus('Exported left and right PNG halves');
   };
 
   const handleFilePick = async (f: File): Promise<void> => {
@@ -180,20 +285,41 @@ export default function ImageStudioWorkspace(props: Props) {
     if (!file) return;
     setBusy(true); setError(null);
     try {
-      const pixels = format !== 'oxipng'
-        ? await renderPixels(file.bytes, file.type, filterName, intensity, scalePct, overlayText)
-        : undefined;
-      const result = await compressImageWasm(
-        file.bytes,
-        file.type,
-        { format, quality, oxipngLevel: 2 },
-        pixels
-      );
-      const ext = format === 'oxipng' ? 'png' : format === 'jpeg' ? 'jpg' : format;
-      const base = file.name.replace(/\.[^.]+$/, '');
-      downloadBytes(result.bytes, `${base}-chroniq.${ext}`, result.mimeType);
+      const queue = (p === 'batch-compress' || p === 'batch-convert') && extraFiles.length > 0 ? extraFiles : [file];
+      const hasVisualTransform = ['crop', 'circle-crop', 'rounded', 'flip', 'rotate', 'watermark', 'meme', 'caption', 'redact', 'border', 'compare', 'mockup-browser', 'mockup-laptop', 'mockup-phone'].includes(p) || filterName !== 'none' || scalePct !== 100;
+      let savedTotal = 0;
+      let keptOriginal = false;
+      for (const item of queue) {
+        if (format === 'oxipng' && hasVisualTransform && canvasRef.current !== null) {
+          await renderPixels(item.bytes, item.type, filterName, intensity, scalePct, overlayText);
+          const pngBlob = await new Promise<Blob>((resolve, reject) =>
+            canvasRef.current!.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG export failed'))), 'image/png')
+          );
+          const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+          const base = item.name.replace(/\.[^.]+$/, '');
+          downloadBytes(pngBytes, `${base}-chroniq.png`, 'image/png');
+          savedTotal += pngBytes.byteLength;
+          continue;
+        }
+        const pixels = format !== 'oxipng'
+          ? await renderPixels(item.bytes, item.type, filterName, intensity, scalePct, overlayText)
+          : undefined;
+        const result = await compressImageWasm(
+          item.bytes,
+          item.type,
+          { format, quality, oxipngLevel: 2 },
+          pixels
+        );
+        if (result.guardTriggered) keptOriginal = true;
+        const ext = format === 'oxipng' ? 'png' : format === 'jpeg' ? 'jpg' : format;
+        const base = item.name.replace(/\.[^.]+$/, '');
+        downloadBytes(result.bytes, `${base}-chroniq.${ext}`, result.mimeType);
+        savedTotal += result.bytes.byteLength;
+      }
       setStatus(
-        `${formatBytes(file.bytes.byteLength)} → ${formatBytes(result.bytes.byteLength)}${result.guardTriggered ? ' (no-bloat guard kept original)' : ''}`
+        queue.length > 1
+          ? `Processed ${queue.length} image(s) → ${formatBytes(savedTotal)} total`
+          : `${formatBytes(file.bytes.byteLength)} → ${formatBytes(savedTotal)}${keptOriginal ? ' (no-bloat guard kept original)' : ''}`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -304,7 +430,33 @@ export default function ImageStudioWorkspace(props: Props) {
                   </button>
                 )}
               </div>
-              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleFilePick(f); }} />
+              <input
+                ref={fileRef}
+                type="file"
+                multiple={p === 'stitch-h' || p === 'stitch-v' || p === 'batch-compress' || p === 'batch-convert'}
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const list = Array.from(e.target.files ?? []);
+                  if (list.length === 0) return;
+                  if ((p === 'stitch-h' || p === 'stitch-v') && list.length > 1) {
+                    void Promise.all(list.map(async (f) => ({ name: f.name, type: f.type || 'image/png', bytes: new Uint8Array(await f.arrayBuffer()) }))).then((loaded) => {
+                      setFile(loaded[0]!);
+                      setExtraFiles(loaded);
+                      void renderStitched(loaded);
+                    }).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+                  } else if ((p === 'batch-compress' || p === 'batch-convert') && list.length > 1) {
+                    void Promise.all(list.map(async (f) => ({ name: f.name, type: f.type || 'image/png', bytes: new Uint8Array(await f.arrayBuffer()) }))).then((loaded) => {
+                      setExtraFiles(loaded);
+                      void handleFilePick(list[0]!);
+                      setStatus(`Queued ${loaded.length} images for batch ${format.toUpperCase()} export`);
+                    });
+                  } else {
+                    setExtraFiles([]);
+                    void handleFilePick(list[0]!);
+                  }
+                }}
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -356,6 +508,11 @@ export default function ImageStudioWorkspace(props: Props) {
                   <button type="button" disabled={busy} onClick={() => void runWasmCompress()} className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-semibold">
                     <Download className="h-3.5 w-3.5" /> {busy ? 'Encoding WASM…' : `Export WASM ${format.toUpperCase()}`}
                   </button>
+                  {p === 'split' && (
+                    <button type="button" disabled={busy} onClick={() => void runSplitDownload()} className="cq-btn-ghost rounded-lg px-3 py-2 font-semibold">
+                      Download Left / Right Halves
+                    </button>
+                  )}
                   {(p === 'exif-scrub' || p === 'metadata') && (
                     <button type="button" disabled={busy} onClick={() => void runExifScrub(false)} className="cq-btn-ghost rounded-lg px-3 py-2 font-semibold">
                       Scrub Metadata Only

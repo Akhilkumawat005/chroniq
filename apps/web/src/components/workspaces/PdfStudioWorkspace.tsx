@@ -84,7 +84,7 @@ export default function PdfStudioWorkspace(props: Props) {
   const runAction = async (): Promise<void> => {
     setBusy(true); setError(null);
     try {
-      if (p === 'text-to-pdf' || p === 'latex') {
+      if (p === 'text-to-pdf') {
         const doc = await PDFDocument.create();
         const font = await doc.embedFont(StandardFonts.Helvetica);
         const page = doc.addPage(PageSizes.A4);
@@ -96,9 +96,7 @@ export default function PdfStudioWorkspace(props: Props) {
         }
         const out = await doc.save({ useObjectStreams: true });
         downloadBytes(out, `${tool.slug}.pdf`);
-        setStatus(p === 'latex'
-          ? `Exported plain-text draft PDF (${formatBytes(out.byteLength)}) — full Typst layout requires Typst WASM compiler hook`
-          : `Exported ${formatBytes(out.byteLength)} PDF locally`);
+        setStatus(`Exported ${formatBytes(out.byteLength)} PDF locally`);
         return;
       }
 
@@ -327,13 +325,7 @@ export default function PdfStudioWorkspace(props: Props) {
   return (
     <WorkspaceFrame {...props} statusText={status}>
       <div className="cq-panel space-y-4 rounded-2xl p-4 sm:p-5 text-xs">
-        {p === 'latex' && (
-          <div className="cq-warn-box rounded-xl p-3 leading-relaxed">
-            <strong>Typst WASM Runtime Staged:</strong> Self-hosted compiler/renderer assets are staged inside <code>public/wasm/</code>. Paste source below to draft offline templates or export text PDFs.
-          </div>
-        )}
-
-        {p === 'text-to-pdf' || p === 'latex' ? (
+        {p === 'text-to-pdf' ? (
           <textarea rows={9} value={plainInput} onChange={(e) => setPlainInput(e.target.value)} className="cq-well w-full rounded-xl p-3 font-mono" />
         ) : (
           <div

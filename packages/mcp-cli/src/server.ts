@@ -23,17 +23,21 @@ export function createWorkbenchMcpServer(env: NodeJS.ProcessEnv = process.env): 
     version: '0.1.0'
   });
 
+  // Session-scoped AES-256-GCM vault map so anonymize_pii is genuinely reversible locally.
+  const vaultStore = new Map<string, { key: CryptoKey; vault: import('@workbench/engine-pii-firewall').EncryptedPiiVault }>();
+
   server.registerTool(
     'sanitize_har',
     {
       description: 'Offline HAR secret sanitizer (strips cookies, Authorization, JWTs, API keys, URL creds, POST bodies).',
       inputSchema: {
         harJson: z.string().min(2),
-        customKeys: z.array(z.string()).optional()
+        customKeys: z.array(z.string()).optional(),
+        sourceUrl: z.string().optional()
       }
     },
-    async ({ harJson, customKeys }) => {
-      assertOfflineAllowed(undefined, env);
+    async ({ harJson, customKeys, sourceUrl }) => {
+      assertOfflineAllowed(sourceUrl, env);
       // Lazy per-tool module import keeps CLI startup instant.
       const { sanitizeHar } = await import('@workbench/engine-data-forensics');
       const res = sanitizeHar(harJson, { customKeys });
@@ -44,6 +48,7 @@ export function createWorkbenchMcpServer(env: NodeJS.ProcessEnv = process.env): 
             text: JSON.stringify({
               findingsCount: res.findingsCount,
               countsByCategory: res.countsByCategory,
+              diffTruncated: res.diffTruncated,
               sanitizedJson: res.sanitizedJson
             })
           }
@@ -55,7 +60,7 @@ export function createWorkbenchMcpServer(env: NodeJS.ProcessEnv = process.env): 
   server.registerTool(
     'anonymize_pii',
     {
-      description: 'Reversible Pre-LLM PII Firewall with AES-256-GCM encrypted local vault and leak check.',
+      description: 'Reversible Pre-LLM PII Firewall with AES-256-GCM encrypted local session vault and leak check.',
       inputSchema: {
         text: z.string().min(1)
       }
@@ -64,11 +69,14 @@ export function createWorkbenchMcpServer(env: NodeJS.ProcessEnv = process.env): 
       const { anonymizeForLlm, generateVaultKey } = await import('@workbench/engine-pii-firewall');
       const key = await generateVaultKey();
       const res = await anonymizeForLlm(text, key);
+      const vaultId = crypto.randomUUID();
+      vaultStore.set(vaultId, { key, vault: res.vault });
       return {
         content: [
           {
             type: 'text',
             text: JSON.stringify({
+              vaultId,
               anonymizedText: res.anonymizedText,
               leakCheckPassed: res.leakCheckPassed,
               entityCounts: res.entityCounts,
@@ -76,6 +84,30 @@ export function createWorkbenchMcpServer(env: NodeJS.ProcessEnv = process.env): 
             })
           }
         ]
+      };
+    }
+  );
+
+  server.registerTool(
+    'rehydrate_pii',
+    {
+      description: 'Restores placeholders in an LLM reply using a session-scoped AES-256-GCM vaultId returned by anonymize_pii.',
+      inputSchema: {
+        vaultId: z.string().uuid(),
+        text: z.string().min(1),
+        dropVault: z.boolean().optional()
+      }
+    },
+    async ({ vaultId, text, dropVault }) => {
+      const entry = vaultStore.get(vaultId);
+      if (entry === undefined) {
+        throw new Error(`Unknown or expired PII vaultId "${vaultId}".`);
+      }
+      const { rehydrateFromLlm } = await import('@workbench/engine-pii-firewall');
+      const { restoredText, restoredCount } = await rehydrateFromLlm(text, entry.vault, entry.key);
+      if (dropVault !== false) vaultStore.delete(vaultId);
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ restoredText, restoredCount }) }]
       };
     }
   );

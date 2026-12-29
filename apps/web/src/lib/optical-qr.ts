@@ -34,8 +34,8 @@ export async function encodeOpticalQrFrames(
   payload: Uint8Array,
   chunkBytes = 128
 ): Promise<readonly OpticalQrFrame[]> {
-  if (chunkBytes < 16 || chunkBytes > 1024) {
-    throw new RangeError('chunkBytes must be between 16 and 1024.');
+  if (chunkBytes < 16 || chunkBytes > 140) {
+    throw new RangeError('chunkBytes must be between 16 and 140 to fit ISO/IEC 18004 QR v10 (ECC M).');
   }
   const digest = await sha256Hex(payload);
   const checksum8 = digest.slice(0, 8);
@@ -113,38 +113,9 @@ export async function decodeOpticalQrFrames(
 }
 
 /**
- * Encodes a WBQ1 optical frame into a real scannable ISO/IEC 18004 QR code (ECC Level M, v1–v6).
+ * Encodes a WBQ1 optical frame into a real scannable ISO/IEC 18004 QR code (ECC Level M, v1–v10).
  * Zero external QR CDN calls.
  */
 export function buildScannableOpticalQr(frameText: string): QrMatrixResult {
   return encodeQrMatrix(frameText);
-}
-
-/**
- * Generates a deterministic 21x21 visual matrix preview for legacy callers (no external QR CDN).
- */
-export function buildOpticalMatrix(frameText: string, size = 21): readonly boolean[] {
-  const cells: boolean[] = new Array(size * size).fill(false);
-  let h = 2166136261;
-  for (let i = 0; i < frameText.length; i += 1) {
-    h ^= frameText.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  for (let r = 0; r < size; r += 1) {
-    for (let c = 0; c < size; c += 1) {
-      const inCorner =
-        (r < 5 && c < 5) || (r < 5 && c >= size - 5) || (r >= size - 5 && c < 5);
-      if (inCorner) {
-        const edge =
-          r === 0 || r === 4 || r === size - 1 || r === size - 5 ||
-          c === 0 || c === 4 || c === size - 1 || c === size - 5;
-        cells[r * size + c] = edge || (r === 2 && c === 2) || (r === 2 && c === size - 3) || (r === size - 3 && c === 2);
-      } else {
-        h ^= (r * 31 + c * 17) & 0xff;
-        h = Math.imul(h, 16777619);
-        cells[r * size + c] = (h & 1) === 1;
-      }
-    }
-  }
-  return cells;
 }

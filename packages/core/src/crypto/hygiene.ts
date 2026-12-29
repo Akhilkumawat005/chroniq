@@ -68,8 +68,12 @@ export function randomBytes(length: number): Uint8Array {
 export async function sha256Bytes(data: Uint8Array): Promise<Uint8Array> {
   const copy = new Uint8Array(data.byteLength);
   copy.set(data);
-  const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
-  return new Uint8Array(digest);
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
+    return new Uint8Array(digest);
+  } finally {
+    zeroize(copy);
+  }
 }
 
 export async function sha256Hex(data: Uint8Array): Promise<string> {

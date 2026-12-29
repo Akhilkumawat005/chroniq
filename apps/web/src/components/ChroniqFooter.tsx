@@ -31,12 +31,12 @@ export function ChroniqFooter(props: ChroniqFooterProps) {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          <button type="button" onClick={props.onOpenPresets} className="hover:text-current">Quick presets</button>
-          <button type="button" onClick={props.onOpenCapabilities} className="hover:text-current">Browser status</button>
-          <button type="button" onClick={props.onOpenPacks} className="hover:text-current">Offline downloads</button>
-          <button type="button" onClick={props.onOpenP2p} className="hover:text-current">Send to phone</button>
-          <button type="button" onClick={props.onOpenIsolation} className="hover:text-current">Verify privacy</button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={props.onOpenPresets} className="inline-flex min-h-7 items-center px-1 hover:text-current">Quick presets</button>
+          <button type="button" onClick={props.onOpenCapabilities} className="inline-flex min-h-7 items-center px-1 hover:text-current">Browser status</button>
+          <button type="button" onClick={props.onOpenPacks} className="inline-flex min-h-7 items-center px-1 hover:text-current">Offline downloads</button>
+          <button type="button" onClick={props.onOpenP2p} className="inline-flex min-h-7 items-center px-1 hover:text-current">Send to phone</button>
+          <button type="button" onClick={props.onOpenIsolation} className="inline-flex min-h-7 items-center px-1 hover:text-current">Verify privacy</button>
         </div>
       </div>
     </footer>

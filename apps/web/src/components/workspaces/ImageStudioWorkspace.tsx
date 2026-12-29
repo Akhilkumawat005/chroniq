@@ -207,13 +207,14 @@ export default function ImageStudioWorkspace(props: Props) {
     try {
       const bytes = useSample ? buildSampleGpsJpeg() : file?.bytes;
       const name = useSample ? 'sample-gps.jpg' : (file?.name ?? 'photo.jpg');
+      const mime = useSample ? 'image/jpeg' : (file?.type === 'image/png' ? 'image/png' : 'image/jpeg');
       if (!bytes) return;
       const ab = new ArrayBuffer(bytes.byteLength);
       new Uint8Array(ab).set(bytes);
       const res = await isolateBridge.runWorker(
         'forensics',
         'forensics.image.scrub',
-        { id: `img-${Date.now()}`, mimeType: 'image/jpeg', byteLength: ab.byteLength, filename: name, buffer: ab, volatile: props.volatileRamOnly, metadata: {} },
+        { id: `img-${Date.now()}`, mimeType: mime, byteLength: ab.byteLength, filename: name, buffer: ab, volatile: props.volatileRamOnly, metadata: {} },
         {},
         props.volatileRamOnly,
         `scrub-${Date.now()}`
@@ -221,7 +222,7 @@ export default function ImageStudioWorkspace(props: Props) {
       const out = res.output.buffer ? new Uint8Array(res.output.buffer) : new Uint8Array(0);
       setTextOut(JSON.stringify(res.output.metadata, null, 2));
       setStatus(`Scrubbed in Zone B: ${formatBytes(res.metrics.inputBytes)} → ${formatBytes(res.metrics.outputBytes)}`);
-      if (!useSample && out.byteLength > 0) downloadBytes(out, `clean-${name}`, 'image/jpeg');
+      if (!useSample && out.byteLength > 0) downloadBytes(out, `clean-${name}`, res.output.mimeType || mime);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -263,7 +264,13 @@ export default function ImageStudioWorkspace(props: Props) {
             <button
               type="button"
               onClick={() => {
-                const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="24" fill="#070b14"/><text x="64" y="80" text-anchor="middle" fill="#38bdf8" font-family="sans-serif" font-weight="700" font-size="54">${(overlayText.slice(0, 2) || 'CQ').toUpperCase()}</text></svg>`;
+                const escaped = ((overlayText.slice(0, 2) || 'CQ').toUpperCase())
+                  .replace(/&/g, '&amp;')
+                  .replace(/</g, '&lt;')
+                  .replace(/>/g, '&gt;')
+                  .replace(/"/g, '&quot;')
+                  .replace(/'/g, '&#39;');
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="24" fill="#070b14"/><text x="64" y="80" text-anchor="middle" fill="#38bdf8" font-family="sans-serif" font-weight="700" font-size="54">${escaped}</text></svg>`;
                 downloadBytes(new TextEncoder().encode(svg), 'favicon.svg', 'image/svg+xml');
               }}
               className="cq-btn-brand rounded-lg px-4 py-2 font-semibold"

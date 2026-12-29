@@ -1,6 +1,6 @@
 /**
- * Pure TypeScript ISO/IEC 18004 QR Code encoder (Byte mode, ECC Level M, Versions 1–6)
- * plus Code128B & EAN-13/UPC-A barcode encoders.
+ * Pure TypeScript ISO/IEC 18004 QR Code encoder (Byte mode, ECC Level M, Versions 1–10)
+ * plus EAN-13 & Code 39 barcode encoders.
  * Zero external CDN calls and zero npm dependencies.
  */
 

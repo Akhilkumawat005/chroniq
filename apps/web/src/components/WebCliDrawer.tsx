@@ -1,6 +1,7 @@
 import { Copy, TerminalSquare, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatRecipeCliPreview, type RecipeAST } from '@workbench/core';
+import { useDialogA11y } from '../lib/useDialogA11y.ts';
 
 interface WebCliDrawerProps {
   readonly open: boolean;
@@ -11,6 +12,7 @@ interface WebCliDrawerProps {
 
 export function WebCliDrawer({ open, onClose, recipe, shareFragment }: WebCliDrawerProps) {
   const [copied, setCopied] = useState<'json' | 'url' | null>(null);
+  const dialogRef = useDialogA11y(open, onClose);
 
   if (!open) return null;
 
@@ -25,11 +27,12 @@ export function WebCliDrawer({ open, onClose, recipe, shareFragment }: WebCliDra
 
   return (
     <div className="wb-backdrop fixed inset-0 z-40 flex justify-end" onClick={onClose}>
+      <div ref={dialogRef} className="flex h-full w-full max-w-lg">
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Web-CLI JSON recipe drawer"
-        className="wb-surface flex h-full w-full max-w-lg flex-col border-y-0 border-r-0 p-4 shadow-2xl"
+        className="wb-surface flex h-full w-full flex-col border-y-0 border-ie-0 p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="wb-border flex items-center justify-between border-b pb-3">
@@ -37,7 +40,7 @@ export function WebCliDrawer({ open, onClose, recipe, shareFragment }: WebCliDra
             <TerminalSquare className="h-4 w-4 text-blue-500" />
             <h2 className="text-base font-semibold">Web-CLI Progressive Disclosure</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close Web-CLI drawer">
+          <button type="button" onClick={onClose} aria-label="Close Web-CLI drawer" className="inline-flex h-8 w-8 items-center justify-center rounded-lg cq-btn-ghost">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -79,6 +82,7 @@ export function WebCliDrawer({ open, onClose, recipe, shareFragment }: WebCliDra
           </code>
         </div>
       </aside>
+      </div>
     </div>
   );
 }

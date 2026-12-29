@@ -23,7 +23,10 @@ function readTlv(bytes: Uint8Array, offset: number): DerTlv {
     }
     valueLength = 0;
     for (let i = 0; i < octets; i += 1) {
-      valueLength = (valueLength << 8) | (bytes[offset + 2 + i] ?? 0);
+      valueLength = valueLength * 256 + (bytes[offset + 2 + i] ?? 0);
+      if (valueLength > bytes.byteLength) {
+        throw new Error('ASN.1 DER length exceeds input buffer');
+      }
     }
     headerLen = 2 + octets;
   }
@@ -50,14 +53,14 @@ function decodeOid(bytes: Uint8Array, tlv: DerTlv): string {
   const slice = bytes.subarray(tlv.valueOffset, tlv.endOffset);
   if (slice.length === 0) return '';
   const first = slice[0] ?? 0;
-  const parts: number[] = [Math.floor(first / 40), first % 40];
-  let acc = 0;
+  const parts: string[] = [String(Math.floor(first / 40)), String(first % 40)];
+  let acc = 0n;
   for (let i = 1; i < slice.length; i += 1) {
     const b = slice[i] ?? 0;
-    acc = (acc << 7) | (b & 0x7f);
+    acc = (acc << 7n) | BigInt(b & 0x7f);
     if ((b & 0x80) === 0) {
-      parts.push(acc);
-      acc = 0;
+      parts.push(acc.toString());
+      acc = 0n;
     }
   }
   return parts.join('.');

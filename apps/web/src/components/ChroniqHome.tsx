@@ -199,7 +199,7 @@ export function ChroniqHome(props: ChroniqHomeProps) {
             <button
               type="button"
               onClick={props.onOpenCatalog}
-              className="cq-text-soft inline-flex items-center gap-1 text-xs font-medium hover:text-current"
+              className="cq-text-soft inline-flex min-h-7 items-center gap-1 px-1 text-xs font-medium hover:text-current"
             >
               <span>All {TOOLS.length} tools</span>
               <ArrowRight className="h-3.5 w-3.5" />

@@ -271,8 +271,31 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function sanitizeMarkdownHref(rawEscapedHref: string): string {
+  const unescaped = rawEscapedHref.replace(/&amp;/g, '&').trim();
+  if (
+    unescaped.startsWith('#') ||
+    unescaped.startsWith('/') ||
+    unescaped.startsWith('./') ||
+    unescaped.startsWith('../')
+  ) {
+    return escapeHtml(unescaped);
+  }
+  try {
+    const parsed = new URL(unescaped);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:') {
+      return escapeHtml(unescaped);
+    }
+    return '#';
+  } catch {
+    // Reject scheme-relative / obfuscated schemes like "java&#x09;script:" or bare unknown schemes.
+    if (/^[a-z0-9+.-]*:/i.test(unescaped) || unescaped.startsWith('//')) return '#';
+    return escapeHtml(unescaped);
+  }
+}
+
 /**
- * Generates sanitized HTML from Markdown (escapes raw tags first — zero script injection).
+ * Generates sanitized HTML from Markdown (escapes raw tags and allowlists link schemes).
  */
 export function markdownToSafeHtml(md: string): string {
   const lines = md.split(/\r?\n/);
@@ -292,7 +315,9 @@ export function markdownToSafeHtml(md: string): string {
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/\*([^*]+)\*/g, '<em>$1</em>')
       .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => {
+        return `<a href="${sanitizeMarkdownHref(href)}" rel="noopener noreferrer">${label}</a>`;
+      });
     const h = /^(#{1,6})\s+(.+)$/.exec(raw);
     if (h) {
       const lvl = h[1]!.length;

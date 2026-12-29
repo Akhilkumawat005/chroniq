@@ -95,8 +95,10 @@ export function auditWorkspace(targetRoot = rootDir) {
   // 2. Scan source files and built dist/ output.
   const scanDirs = [
     path.join(targetRoot, 'apps/web/src'),
+    path.join(targetRoot, 'apps/web/scripts'),
     path.join(targetRoot, 'apps/web/public'),
     path.join(targetRoot, 'apps/web/dist'),
+    path.join(targetRoot, 'dist-airgap'),
     path.join(targetRoot, 'packages/core/src'),
     path.join(targetRoot, 'packages/engines/compress/src'),
     path.join(targetRoot, 'packages/engines/pdf-compliance/src'),
@@ -125,7 +127,8 @@ export function auditWorkspace(targetRoot = rootDir) {
     if (seen.has(file)) continue;
     seen.add(file);
     const rel = path.relative(targetRoot, file);
-    const isDist = rel.includes(`${path.sep}dist${path.sep}`);
+    const isDist = rel.includes(`${path.sep}dist${path.sep}`) || rel.startsWith(`dist-airgap${path.sep}`);
+    const isVendorAsset = isDist || rel.includes(`${path.sep}public${path.sep}wasm${path.sep}`);
     const ext = path.extname(file).toLowerCase();
     const content = fs.readFileSync(file, 'utf8');
 
@@ -169,13 +172,41 @@ export function auditWorkspace(targetRoot = rootDir) {
       });
     }
 
-    // 2c. Zero User-Agent sniffing in source code.
-    if (!isDist && (ext === '.ts' || ext === '.tsx' || ext === '.js' || ext === '.mjs')) {
+    // 2c. Zero User-Agent sniffing & forbidden unsafe DOM/network/sandbox sinks in first-party source code.
+    if (!isVendorAsset && (ext === '.ts' || ext === '.tsx' || ext === '.js' || ext === '.mjs')) {
       if (/\bnavigator\.userAgent\b/.test(content) || /\bnavigator\.vendor\b/.test(content)) {
         findings.push({
           rule: 'ua-sniff',
           file: rel,
           detail: 'User-Agent sniffing is forbidden; use runtime capability probes'
+        });
+      }
+      if (/\bdangerouslySetInnerHTML\b/.test(content) || /\.innerHTML\s*=/.test(content) || /\.outerHTML\s*=/.test(content) || /\bdocument\.write\s*\(/.test(content)) {
+        findings.push({
+          rule: 'unsafe-dom-sink',
+          file: rel,
+          detail: 'Forbidden unsafe HTML sink (dangerouslySetInnerHTML / innerHTML / outerHTML / document.write)'
+        });
+      }
+      if (/\bnavigator\.sendBeacon\s*\(/.test(content) || /\bnew\s+XMLHttpRequest\b/.test(content)) {
+        findings.push({
+          rule: 'unsafe-network-api',
+          file: rel,
+          detail: 'Forbidden sendBeacon or XMLHttpRequest usage'
+        });
+      }
+      if (ext === '.tsx' && /\bstyle=\{\{?/.test(content)) {
+        findings.push({
+          rule: 'inline-style',
+          file: rel,
+          detail: 'Inline style= attribute is forbidden under strict CSP style-src self'
+        });
+      }
+      if (ext === '.tsx' && /\ballow-same-origin\b/.test(content)) {
+        findings.push({
+          rule: 'unsafe-sandbox',
+          file: rel,
+          detail: 'allow-same-origin must not be used on sandboxed iframes in TSX'
         });
       }
     }
@@ -195,7 +226,6 @@ export function auditWorkspace(targetRoot = rootDir) {
     }
 
     // 2e. Zero external CDN/analytics/font/WASM URLs.
-    const isVendorAsset = isDist || rel.includes(`${path.sep}public${path.sep}wasm${path.sep}`);
     const scanText = ext === '.css' ? content.replace(/\/\*[\s\S]*?\*\//g, '') : content;
     const urlRe = /https?:\/\/[^\s"'`)<>]+/gi;
     let urlMatch;

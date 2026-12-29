@@ -1,5 +1,5 @@
 import { zeroize, type NodeResult, type WorkerRequest, type WorkerResponse } from '@workbench/core';
-import { compressOoxml, compressPdfPreservingText } from '@workbench/engine-compress';
+import { compressImageWasm, compressOoxml, compressPdfPreservingText } from '@workbench/engine-compress';
 import { previewParquetBuffer } from '@workbench/engine-data-forensics';
 import {
   encryptPdfAes256,
@@ -34,7 +34,11 @@ workerScope.addEventListener('message', (event: MessageEvent<WorkerRequest>) => 
       if (req.nodeId === 'compress.pdf.target_size') {
         const compressed = await compressPdfPreservingText(bytes, {
           quality: typeof req.config.quality === 'number' ? req.config.quality : 72,
-          targetBytes: typeof req.config.targetBytes === 'number' ? req.config.targetBytes : undefined
+          targetBytes: typeof req.config.targetBytes === 'number' ? req.config.targetBytes : undefined,
+          recompressJpeg: async (jpegBytes, q) => {
+            const out = await compressImageWasm(jpegBytes, 'image/jpeg', { format: 'jpeg', quality: q });
+            return out.bytes;
+          }
         });
         const outBuf = copyToAb(compressed.bytes);
         result = {
@@ -62,7 +66,22 @@ workerScope.addEventListener('message', (event: MessageEvent<WorkerRequest>) => 
           warnings: compressed.warnings
         };
       } else if (req.nodeId === 'compress.ooxml.media') {
-        const optimized = await compressOoxml(bytes, async (mediaBytes) => mediaBytes, 9);
+        const jpegQuality = typeof req.config.jpegQuality === 'number' ? req.config.jpegQuality : 74;
+        const optimized = await compressOoxml(
+          bytes,
+          async (mediaBytes, mimeType) => {
+            if (mimeType === 'image/jpeg') {
+              const out = await compressImageWasm(mediaBytes, 'image/jpeg', { format: 'jpeg', quality: jpegQuality });
+              return out.bytes;
+            }
+            if (mimeType === 'image/png') {
+              const out = await compressImageWasm(mediaBytes, 'image/png', { format: 'oxipng', quality: 100, oxipngLevel: 2 });
+              return out.bytes;
+            }
+            return mediaBytes;
+          },
+          9
+        );
         const outBuf = copyToAb(optimized.bytes);
         result = {
           output: {

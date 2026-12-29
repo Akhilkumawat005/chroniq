@@ -48,7 +48,7 @@ export class IsolateBridge {
   >();
 
   private readonly onMessage = (ev: MessageEvent<IsolateInbound>): void => {
-    if (ev.origin !== window.location.origin) return;
+    if (ev.origin !== window.location.origin || ev.source !== this.iframe?.contentWindow) return;
     const data = ev.data;
     if (data === null || typeof data !== 'object') return;
 

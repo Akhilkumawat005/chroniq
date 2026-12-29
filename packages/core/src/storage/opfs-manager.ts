@@ -31,6 +31,15 @@ export class DualModeStorageManager {
   private readonly createOpfsWorker: (() => OpfsWorkerBridge) | undefined;
   private opfsWorker: OpfsWorkerBridge | null = null;
   private seq = 0;
+  private readonly pendingOps = new Map<string, { reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+
+  private rejectAllPending(reason: string): void {
+    for (const [id, entry] of this.pendingOps) {
+      clearTimeout(entry.timer);
+      entry.reject(new WorkbenchError('INTERNAL', reason));
+      this.pendingOps.delete(id);
+    }
+  }
 
   constructor(options: StorageManagerOptions = {}) {
     this.volatileRamOnly = options.volatileRamOnly ?? false;
@@ -56,7 +65,8 @@ export class DualModeStorageManager {
 
   setVolatileRamOnly(enabled: boolean): void {
     if (enabled && !this.volatileRamOnly) {
-      // Tear down any active OPFS worker immediately on entering Volatile RAM-Only Mode.
+      // Tear down any active OPFS worker immediately and reject in-flight promises.
+      this.rejectAllPending('OPFS worker terminated because Volatile RAM-Only Mode was enabled.');
       this.opfsWorker?.terminate();
       this.opfsWorker = null;
     }
@@ -106,9 +116,15 @@ export class DualModeStorageManager {
       volatileRamOnly: this.volatileRamOnly
     };
     return new Promise<OpfsWorkerResponse>((resolve, reject) => {
+      const cleanup = (): void => {
+        const pending = this.pendingOps.get(requestId);
+        if (pending !== undefined) clearTimeout(pending.timer);
+        this.pendingOps.delete(requestId);
+        worker.removeEventListener('message', onMessage);
+      };
       const onMessage = (ev: MessageEvent<OpfsWorkerResponse>): void => {
         if (ev.data.requestId !== requestId) return;
-        worker.removeEventListener('message', onMessage);
+        cleanup();
         if (ev.data.ok) {
           resolve(ev.data);
         } else {
@@ -120,6 +136,11 @@ export class DualModeStorageManager {
           );
         }
       };
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new WorkbenchError('INTERNAL', `OPFS worker operation "${req.op}" timed out.`));
+      }, 30_000);
+      this.pendingOps.set(requestId, { reject, timer });
       worker.addEventListener('message', onMessage);
       worker.postMessage(fullReq, transfer);
     });
@@ -205,6 +226,7 @@ export class DualModeStorageManager {
   }
 
   dispose(): void {
+    this.rejectAllPending('OPFS storage manager disposed.');
     this.volatileArena.wipeAll();
     this.opfsWorker?.terminate();
     this.opfsWorker = null;

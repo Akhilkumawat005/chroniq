@@ -37,6 +37,7 @@ import {
   type ChroniqTool
 } from './data/catalog-full.ts';
 import { isolateBridge, type IsolationProbeResult } from './lib/isolate-bridge.ts';
+import { registerLaunchQueueConsumer } from './lib/launch-queue.ts';
 import { formatBytes } from './lib/pack-manager.ts';
 import { registerServiceWorker } from './lib/sw-register.ts';
 
@@ -256,6 +257,13 @@ export function App() {
     },
     [volatileRamOnly]
   );
+
+  useEffect(() => {
+    registerLaunchQueueConsumer((launched) => {
+      const files = launched.map((l) => l.file);
+      if (files.length > 0) void ingestFiles(files);
+    });
+  }, [ingestFiles]);
 
   const handlePasteTrigger = async (): Promise<void> => {
     try {
@@ -545,7 +553,14 @@ export function App() {
       />
 
       {/* Zone B: Isolated Processing Frame enforcing connect-src 'none' */}
-      <iframe ref={isolateFrameRef} src={`${APP_BASE}isolate.html`} title="Isolated Processing Zone" className="wb-isolate-frame" />
+      <iframe
+        ref={isolateFrameRef}
+        src={`${APP_BASE}isolate.html`}
+        title="Isolated Processing Zone"
+        tabIndex={-1}
+        aria-hidden="true"
+        className="wb-isolate-frame"
+      />
 
       <DropOverlay onFilesSelected={(f) => void ingestFiles(f)} />
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} commands={commands} />

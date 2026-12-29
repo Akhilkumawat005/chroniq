@@ -108,12 +108,12 @@ workerScope.addEventListener('message', (event: MessageEvent<OpfsWorkerRequest>)
 
   void (async () => {
     try {
-      if (req.volatileRamOnly && req.op === 'write-chunked') {
+      if (req.volatileRamOnly && req.op !== 'read-bytes') {
         workerScope.postMessage({
           requestId: req.requestId,
           ok: false,
           errorCode: 'VOLATILE_WRITE_DENIED',
-          errorMessage: 'OPFS write rejected because Volatile RAM-Only Mode is active.'
+          errorMessage: `OPFS operation "${req.op}" rejected because Volatile RAM-Only Mode is active.`
         } satisfies OpfsWorkerResponse);
         return;
       }

@@ -58,7 +58,7 @@ function reply(targetOrigin: string, payload: unknown, transfer?: Transferable[]
 }
 
 window.addEventListener('message', (event: MessageEvent<InboundMessage>) => {
-  if (event.origin !== window.location.origin) return;
+  if (event.origin !== window.location.origin || event.source !== window.parent) return;
   const data = event.data;
   if (data === null || typeof data !== 'object') return;
 
@@ -85,12 +85,13 @@ window.addEventListener('message', (event: MessageEvent<InboundMessage>) => {
       await new Promise((r) => setTimeout(r, 40));
       document.removeEventListener('securitypolicyviolation', onViolation);
 
+      const cspBlocked = violationDirective.startsWith('connect-src');
       reply(window.location.origin, {
         kind: 'isolation-probe-result',
         probeId: data.probeId,
-        blocked: violationDirective.startsWith('connect-src') || fetchErrorMessage.length > 0,
-        cspViolationCaptured: violationDirective.startsWith('connect-src'),
-        violatedDirective: violationDirective || 'fetch-rejected',
+        blocked: cspBlocked,
+        cspViolationCaptured: cspBlocked,
+        violatedDirective: violationDirective || (fetchErrorMessage.startsWith('Unexpected HTTP') ? 'none (server reached!)' : 'network-rejected'),
         blockedUri: blockedUri || '/__isolation_probe__',
         errorMessage: fetchErrorMessage,
         timestamp: Date.now()

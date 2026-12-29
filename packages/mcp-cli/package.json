@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "bin": {
-    "workbench-mcp": "./src/cli.ts"
+    "chroniq-mcp": "./src/cli.ts"
   },
   "exports": {
     ".": {

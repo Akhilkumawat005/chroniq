@@ -1,6 +1,6 @@
 import { Copy, Download, Upload } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { previewParquetBuffer } from '@workbench/engine-data-forensics';
+import { isolateBridge } from '../../lib/isolate-bridge.ts';
 import type { ChroniqTool } from '../../data/catalog-full.ts';
 import {
   computeStatistics,
@@ -24,6 +24,7 @@ import { WorkspaceFrame } from './WorkspaceFrame.tsx';
 interface Props {
   readonly tool: ChroniqTool;
   readonly isFavorite: boolean;
+  readonly volatileRamOnly?: boolean;
   readonly onToggleFavorite: (id: string) => void;
   readonly onOpenTool: (t: ChroniqTool) => void;
   readonly onSelectCategory: (cat: ChroniqTool['category']) => void;
@@ -265,9 +266,17 @@ export default function DataStudioWorkspace(props: Props) {
                   const f = e.target.files?.[0];
                   if (!f) return;
                   void f.arrayBuffer().then(async (ab) => {
-                    const summary = await previewParquetBuffer(ab, 20);
-                    setParquetInfo(JSON.stringify(summary, null, 2));
-                    setStatus(`Inspected ${f.name} (${summary.numRows} rows)`);
+                    const res = await isolateBridge.runWorker(
+                      'pdf-ooxml',
+                      'data.parquet.preview',
+                      { id: `pq-${Date.now()}`, mimeType: 'application/octet-stream', byteLength: ab.byteLength, filename: f.name, buffer: ab, volatile: props.volatileRamOnly === true, metadata: {} },
+                      {},
+                      props.volatileRamOnly === true,
+                      `pq-job-${Date.now()}`
+                    );
+                    const previewText = res.output.buffer ? new TextDecoder().decode(res.output.buffer) : '{}';
+                    setParquetInfo(previewText);
+                    setStatus(`Inspected ${f.name} in Zone B worker (${String(res.output.metadata.numRows ?? '?')} rows)`);
                   }).catch((err: unknown) => {
                     setParquetInfo(err instanceof Error ? err.message : String(err));
                   });

@@ -26,16 +26,19 @@ export function flattenJson(val: unknown, prefix = '', out: Record<string, unkno
   return out;
 }
 
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function unflattenJson(flat: Record<string, unknown>): Record<string, unknown> {
-  const root: Record<string, unknown> = {};
+  const root: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const [path, val] of Object.entries(flat)) {
     const parts = path.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
+    if (parts.some((p) => UNSAFE_KEYS.has(p))) continue;
     let cur: Record<string, unknown> = root;
     for (let i = 0; i < parts.length - 1; i += 1) {
       const p = parts[i]!;
-      const next = cur[p];
+      const next = Object.prototype.hasOwnProperty.call(cur, p) ? cur[p] : undefined;
       if (next === undefined || typeof next !== 'object' || next === null) {
-        cur[p] = /^\d+$/.test(parts[i + 1]!) ? [] : {};
+        cur[p] = /^\d+$/.test(parts[i + 1]!) ? [] : (Object.create(null) as Record<string, unknown>);
       }
       cur = cur[p] as Record<string, unknown>;
     }
@@ -141,8 +144,23 @@ export function parseCsv(input: string, delimiter = ','): string[][] {
 }
 
 export function serializeCsv(rows: readonly (readonly string[])[], delimiter = ','): string {
-  const esc = (s: string): string =>
-    s.includes(delimiter) || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
+  const neutralizeFormula = (s: string): string => {
+    if (s.length === 0) return s;
+    const first = s[0]!;
+    if (first === '=' || first === '+' || first === '@' || first === '\t' || first === '\r') {
+      return `'${s}`;
+    }
+    if (first === '-' && !/^-\d+(?:\.\d+)?$/.test(s)) {
+      return `'${s}`;
+    }
+    return s;
+  };
+  const esc = (raw: string): string => {
+    const s = neutralizeFormula(raw);
+    return s.includes(delimiter) || s.includes('"') || s.includes('\n') || s.includes('\r')
+      ? `"${s.replace(/"/g, '""')}"`
+      : s;
+  };
   return rows.map((r) => r.map(esc).join(delimiter)).join('\n');
 }
 
@@ -247,11 +265,12 @@ export function simpleYamlToJson(yaml: string): unknown {
     const colon = trimmed.indexOf(':');
     if (colon < 0) continue;
     const key = trimmed.slice(0, colon).trim();
+    if (UNSAFE_KEYS.has(key)) continue;
     const rest = trimmed.slice(colon + 1).trim();
     if (!Array.isArray(top)) {
       if (rest.length === 0) {
         const nextLine = lines[i + 1]?.trim() ?? '';
-        const child: Record<string, unknown> | unknown[] = nextLine.startsWith('- ') ? [] : {};
+        const child: Record<string, unknown> | unknown[] = nextLine.startsWith('- ') ? [] : (Object.create(null) as Record<string, unknown>);
         top[key] = child;
         stack.push({ indent, obj: child });
       } else {

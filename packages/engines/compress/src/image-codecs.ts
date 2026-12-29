@@ -69,7 +69,10 @@ export async function compressImageWasm(
     targetMime = 'image/jpeg';
     try {
       const roundTrip = await decodeJpeg(encodedAb);
-      psnrDb = computePsnrDb(new Uint8Array(pixels.data.buffer), new Uint8Array(roundTrip.data.buffer));
+      psnrDb = computePsnrDb(
+        new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.byteLength),
+        new Uint8Array(roundTrip.data.buffer, roundTrip.data.byteOffset, roundTrip.data.byteLength)
+      );
     } catch {
       psnrDb = undefined;
     }

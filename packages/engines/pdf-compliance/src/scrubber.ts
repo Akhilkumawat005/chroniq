@@ -1,4 +1,4 @@
-import { unzipSync, zipSync, type Unzipped } from 'fflate';
+import { Unzip, UnzipInflate, zipSync, type Unzipped } from 'fflate';
 import { MAX_DECOMPRESSED_BYTES } from '@workbench/core';
 
 export interface ImageScrubResult {
@@ -32,11 +32,29 @@ export function scrubJpegForensics(input: Uint8Array): ImageScrubResult {
     const marker = input[markerPos];
     if (marker === undefined) break;
 
-    // SOS (Start of Scan) — copy entropy stream through EOI (FF D9), dropping trailing bytes after EOI.
+    // SOS (Start of Scan) — skip SOS header, then scan forward through entropy stream honoring
+    // byte stuffing (FF 00) and restart markers (FF D0-D7) to stop at the FIRST real EOI (FF D9).
     if (marker === 0xda) {
+      let scanStart = markerPos + 1;
+      if (markerPos + 2 < input.byteLength) {
+        const sosHeaderLen = ((input[markerPos + 1] ?? 0) << 8) | (input[markerPos + 2] ?? 0);
+        if (sosHeaderLen >= 2 && markerPos + 1 + sosHeaderLen <= input.byteLength) {
+          scanStart = markerPos + 1 + sosHeaderLen;
+        }
+      }
       let eoiPos = -1;
-      for (let i = input.byteLength - 2; i >= markerPos + 1; i -= 1) {
-        if (input[i] === 0xff && input[i + 1] === 0xd9) {
+      for (let i = scanStart; i < input.byteLength - 1; i += 1) {
+        if (input[i] !== 0xff) continue;
+        while (i + 1 < input.byteLength && input[i + 1] === 0xff) {
+          i += 1;
+        }
+        const next = input[i + 1];
+        if (next === undefined) break;
+        if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+          i += 1;
+          continue;
+        }
+        if (next === 0xd9) {
           eoiPos = i + 2;
           break;
         }
@@ -254,6 +272,74 @@ const OLE2_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] as const;
 const MINIMAL_CORE_XML =
   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"></cp:coreProperties>';
 
+function safeStreamingUnzip(
+  archiveBytes: Uint8Array,
+  maxTotalBytes: number,
+  maxEntries = 10_000
+): Unzipped {
+  const result: Unzipped = {};
+  const maxRatio = 250;
+  let actualTotal = 0;
+  let entryCount = 0;
+  let streamError: Error | null = null;
+
+  const unzipper = new Unzip();
+  unzipper.register(UnzipInflate);
+  unzipper.onfile = (file) => {
+    if (streamError !== null) return;
+    entryCount += 1;
+    if (entryCount > maxEntries) {
+      streamError = new Error(`OOXML archive exceeded maximum entry limit (${maxEntries}).`);
+      return;
+    }
+    const declared = file.originalSize ?? 0;
+    if (declared < 0 || declared > maxTotalBytes) {
+      streamError = new Error(`OOXML entry "${file.name}" exceeds ${Math.round(maxTotalBytes / (1024 * 1024))} MB RAM guard.`);
+      return;
+    }
+    const chunks: Uint8Array[] = [];
+    let entryBytes = 0;
+    file.ondata = (err, data, final) => {
+      if (streamError !== null) return;
+      if (err !== null) {
+        streamError = err;
+        return;
+      }
+      entryBytes += data.byteLength;
+      actualTotal += data.byteLength;
+      if (actualTotal > maxTotalBytes) {
+        streamError = new Error(`OOXML inflated payload exceeded ${Math.round(maxTotalBytes / (1024 * 1024))} MB RAM guard at "${file.name}".`);
+        return;
+      }
+      if (entryBytes > 1024 * 1024 && archiveBytes.byteLength > 0 && entryBytes / archiveBytes.byteLength > maxRatio) {
+        streamError = new Error(`OOXML entry "${file.name}" triggered ZIP-bomb expansion ratio guard (>${maxRatio}x).`);
+        return;
+      }
+      chunks.push(data);
+      if (final) {
+        const merged = new Uint8Array(entryBytes);
+        let pos = 0;
+        for (const chunk of chunks) {
+          merged.set(chunk, pos);
+          pos += chunk.byteLength;
+        }
+        result[file.name] = merged;
+      }
+    };
+    file.start();
+  };
+
+  const sliceSize = 65_536;
+  for (let offset = 0; offset < archiveBytes.byteLength; offset += sliceSize) {
+    const end = Math.min(offset + sliceSize, archiveBytes.byteLength);
+    unzipper.push(archiveBytes.subarray(offset, end), end >= archiveBytes.byteLength);
+    if (streamError !== null) throw streamError;
+  }
+  if (archiveBytes.byteLength === 0) unzipper.push(archiveBytes, true);
+  if (streamError !== null) throw streamError;
+  return result;
+}
+
 /**
  * Deep Forensic OOXML Scrubber: strips docProps, thumbnails, comments, tracked changes,
  * rsids, pivot caches, external canary relationships, and embedded image EXIF/GPS/XMP.
@@ -270,16 +356,7 @@ export function scrubOoxmlForensics(input: Uint8Array, maxDecompressedBytes = MA
     };
   }
 
-  let total = 0;
-  const entries: Unzipped = unzipSync(input, {
-    filter(file) {
-      total += file.originalSize ?? 0;
-      if (total > maxDecompressedBytes) {
-        throw new Error(`OOXML archive exceeds ${Math.round(maxDecompressedBytes / (1024 * 1024))} MB RAM guard.`);
-      }
-      return true;
-    }
-  });
+  const entries = safeStreamingUnzip(input, maxDecompressedBytes);
 
   if (Object.keys(entries).some((k) => k.toLowerCase().startsWith('_xmlsignatures/'))) {
     return {
@@ -326,7 +403,7 @@ export function scrubOoxmlForensics(input: Uint8Array, maxDecompressedBytes = MA
     if (lower.endsWith('.rels')) {
       const xml = decoder.decode(data);
       const patched = xml.replace(
-        /<Relationship\b[^>]*TargetMode="External"[^>]*\/>/gi,
+        /<Relationship\b[^>]*\bTargetMode\s*=\s*(?:"External"|'External')[^>]*?(?:\/>|>[\s\S]*?<\/Relationship>)/gi,
         () => {
           externalLinksNeutralized += 1;
           return '';

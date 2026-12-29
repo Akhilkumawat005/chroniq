@@ -206,7 +206,16 @@ export default function SecurityCryptoWorkspace(props: Props) {
       if (file.name.endsWith('.chqenc')) {
         const env = JSON.parse(new TextDecoder().decode(bytes)) as AesGcmEnvelope;
         const plain = await decryptAes256GcmWithPassword(env, pw);
-        setOutput(`Decrypted ${file.name} (${plain.byteLength} bytes)`);
+        const outName = file.name.slice(0, -'.chqenc'.length) || 'decrypted.bin';
+        const copy = new Uint8Array(plain.byteLength);
+        copy.set(plain);
+        const blob = new Blob([copy.buffer], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = outName; a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        plain.fill(0);
+        copy.fill(0);
+        setOutput(`Decrypted ${file.name} → ${outName} (${plain.byteLength} bytes)`);
       } else {
         const env = await encryptAes256GcmWithPassword(bytes, pw, 'argon2id');
         const blob = new Blob([JSON.stringify(env)], { type: 'application/json' });

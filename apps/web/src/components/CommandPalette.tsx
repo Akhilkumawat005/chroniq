@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { useDialogA11y } from '../lib/useDialogA11y.ts';
 
 export interface PaletteCommand {
   readonly id: string;
@@ -17,26 +18,17 @@ interface CommandPaletteProps {
 
 export function CommandPalette({ open, onClose, commands }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
+  const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useDialogA11y(open, onClose);
 
   useEffect(() => {
     if (open) {
       setQuery('');
+      setActiveIdx(0);
       window.setTimeout(() => inputRef.current?.focus(), 0);
     }
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -49,6 +41,10 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
     );
   }, [commands, query]);
 
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [query]);
+
   if (!open) return null;
 
   return (
@@ -57,6 +53,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
@@ -70,6 +67,20 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (filtered.length === 0) return;
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setActiveIdx((i) => (i + 1) % filtered.length);
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActiveIdx((i) => (i - 1 + filtered.length) % filtered.length);
+              } else if (e.key === 'Enter' && filtered[activeIdx] !== undefined) {
+                e.preventDefault();
+                filtered[activeIdx]!.onSelect();
+                onClose();
+              }
+            }}
             placeholder="Search engines, recipe steps, or workbench actions…"
             aria-label="Search commands"
             className="w-full bg-transparent text-sm outline-none"
@@ -78,24 +89,27 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="wb-text-muted rounded p-1 hover:opacity-80"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg cq-btn-ghost"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <ul className="max-h-80 overflow-y-auto p-2">
+        <ul className="max-h-80 overflow-y-auto p-2" role="listbox" aria-label="Matching commands">
           {filtered.length === 0 ? (
             <li className="wb-text-muted px-3 py-6 text-center text-sm">No matching commands.</li>
           ) : (
-            filtered.map((cmd) => (
-              <li key={cmd.id}>
+            filtered.map((cmd, idx) => (
+              <li key={cmd.id} role="option" aria-selected={idx === activeIdx}>
                 <button
                   type="button"
+                  onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => {
                     cmd.onSelect();
                     onClose();
                   }}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-teal-500/10"
+                  className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-start ${
+                    idx === activeIdx ? 'wb-accent-soft' : 'hover:bg-zinc-500/10'
+                  }`}
                 >
                   <div>
                     <div className="text-sm font-medium">{cmd.label}</div>

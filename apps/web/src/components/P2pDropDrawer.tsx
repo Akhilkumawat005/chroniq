@@ -7,6 +7,7 @@ import {
   type OpticalQrFrame
 } from '../lib/optical-qr.ts';
 import { qrMatrixToSvgPath } from '../lib/ops/qr-barcode.ts';
+import { useDialogA11y } from '../lib/useDialogA11y.ts';
 
 interface P2pDropDrawerProps {
   readonly open: boolean;
@@ -26,6 +27,7 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
   const [receiveInput, setReceiveInput] = useState('');
   const [decodedText, setDecodedText] = useState<string | null>(null);
   const [decodeError, setDecodeError] = useState<string | null>(null);
+  const dialogRef = useDialogA11y(open, onClose);
   const [signalingUrl, setSignalingUrl] = useState('');
   const [roomCode] = useState(() => {
     const buf = crypto.getRandomValues(new Uint8Array(4));
@@ -84,11 +86,12 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
 
   return (
     <div className="wb-backdrop fixed inset-0 z-40 flex justify-end" onClick={onClose}>
+      <div ref={dialogRef} className="flex h-full w-full max-w-md">
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="P2P Phone Drop drawer"
-        className="wb-surface flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto border-y-0 border-r-0 p-4 shadow-2xl"
+        className="wb-surface flex h-full w-full flex-col gap-4 overflow-y-auto border-y-0 border-ie-0 p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="wb-border flex items-center justify-between border-b pb-3">
@@ -96,7 +99,7 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
             <Radio className="h-4 w-4 text-blue-500" />
             <h2 className="text-base font-semibold">Send to Phone</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close P2P drop drawer">
+          <button type="button" onClick={onClose} aria-label="Close P2P drop drawer" className="inline-flex h-8 w-8 items-center justify-center rounded-lg cq-btn-ghost">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -155,14 +158,14 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
                   <button
                     type="button"
                     onClick={() => setPayloadText(defaultPageUrl)}
-                    className="wb-surface-muted rounded px-2 py-0.5 hover:opacity-90"
+                    className="wb-surface-muted inline-flex h-7 items-center rounded px-2.5 hover:opacity-90"
                   >
                     This page
                   </button>
                   <button
                     type="button"
                     onClick={() => setPayloadText('')}
-                    className="wb-surface-muted rounded px-2 py-0.5 hover:opacity-90"
+                    className="wb-surface-muted inline-flex h-7 items-center rounded px-2.5 hover:opacity-90"
                   >
                     Clear
                   </button>
@@ -287,6 +290,7 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
           </div>
         )}
       </aside>
+      </div>
     </div>
   );
 }

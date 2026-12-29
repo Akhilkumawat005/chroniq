@@ -1,6 +1,7 @@
-import { CheckCircle2, Play, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Play, ShieldCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import type { IsolationProbeResult } from '../lib/isolate-bridge.ts';
+import { useDialogA11y } from '../lib/useDialogA11y.ts';
 
 interface VerifyIsolationDrawerProps {
   readonly open: boolean;
@@ -17,6 +18,7 @@ export function VerifyIsolationDrawer({
 }: VerifyIsolationDrawerProps) {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useDialogA11y(open, onClose);
 
   if (!open) return null;
 
@@ -34,11 +36,12 @@ export function VerifyIsolationDrawer({
 
   return (
     <div className="wb-backdrop fixed inset-0 z-40 flex justify-end" onClick={onClose}>
+      <div ref={dialogRef} className="flex h-full w-full max-w-lg">
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Verify privacy drawer"
-        className="wb-surface flex h-full w-full max-w-lg flex-col gap-4 overflow-y-auto border-y-0 border-r-0 p-5 shadow-2xl"
+        className="wb-surface flex h-full w-full flex-col gap-4 overflow-y-auto border-y-0 border-ie-0 p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="wb-border flex items-center justify-between border-b pb-3">
@@ -46,7 +49,12 @@ export function VerifyIsolationDrawer({
             <ShieldCheck className="h-4 w-4 text-emerald-500" />
             <h2 className="text-base font-semibold">Verify Privacy</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close isolation drawer">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close isolation drawer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg cq-btn-ghost"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -78,13 +86,15 @@ export function VerifyIsolationDrawer({
             }`}
           >
             <div className="flex items-center gap-2 text-sm font-semibold">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {result.cspViolationCaptured ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+              )}
               <span>
                 {result.cspViolationCaptured
                   ? 'Passed — your files cannot leave this browser'
-                  : result.blocked
-                    ? 'Passed — outbound test request was blocked'
-                    : 'Check failed — test request was not blocked'}
+                  : 'Check failed — CSP did not block the test request'}
               </span>
             </div>
             <p className="mt-1.5 opacity-90">
@@ -132,6 +142,7 @@ export function VerifyIsolationDrawer({
           </ol>
         </div>
       </aside>
+      </div>
     </div>
   );
 }

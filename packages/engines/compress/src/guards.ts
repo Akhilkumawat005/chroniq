@@ -1,4 +1,4 @@
-import { unzipSync, type Unzipped } from 'fflate';
+import { Unzip, UnzipInflate, type Unzipped } from 'fflate';
 import { MAX_DECOMPRESSED_BYTES, type GuardTrigger } from '@workbench/core';
 
 const OLE2_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] as const;
@@ -70,44 +70,95 @@ export class ZipBombLimitError extends Error {
 }
 
 /**
- * Inflates a ZIP/OOXML container while enforcing the mandatory 250 MB decompressed RAM guard
- * and per-entry compression-ratio protection.
+ * Inflates a ZIP/OOXML container using streaming chunk accounting so spoofed
+ * originalSize=0 headers cannot bypass the 250 MB decompressed RAM guard,
+ * entry count cap, or expansion-ratio protection.
  */
 export function safeUnzip(
   archiveBytes: Uint8Array,
   maxTotalBytes = MAX_DECOMPRESSED_BYTES,
   maxEntries = 10_000
 ): Unzipped {
-  let cumulativeBytes = 0;
-  let entryCount = 0;
+  const result: Unzipped = {};
   const maxRatio = 250;
+  let actualTotal = 0;
+  let entryCount = 0;
+  let streamError: Error | null = null;
 
-  return unzipSync(archiveBytes, {
-    filter(file) {
-      entryCount += 1;
-      if (entryCount > maxEntries) {
-        throw new ZipBombLimitError(`Archive exceeded maximum entry limit (${maxEntries}).`);
+  const unzipper = new Unzip();
+  unzipper.register(UnzipInflate);
+
+  unzipper.onfile = (file) => {
+    if (streamError !== null) return;
+    entryCount += 1;
+    if (entryCount > maxEntries) {
+      streamError = new ZipBombLimitError(`Archive exceeded maximum entry limit (${maxEntries}).`);
+      return;
+    }
+
+    const declared = file.originalSize ?? 0;
+    if (declared < 0 || declared > maxTotalBytes) {
+      streamError = new ZipBombLimitError(
+        `Archive entry "${file.name}" exceeds ${Math.round(maxTotalBytes / (1024 * 1024))} MB limit.`
+      );
+      return;
+    }
+    if (declared > 1024 * 1024 && archiveBytes.byteLength > 0 && declared / archiveBytes.byteLength > maxRatio) {
+      streamError = new ZipBombLimitError(
+        `Archive entry "${file.name}" triggered ZIP-bomb expansion ratio guard (>${maxRatio}x).`
+      );
+      return;
+    }
+
+    const chunks: Uint8Array[] = [];
+    let entryBytes = 0;
+    file.ondata = (err, data, final) => {
+      if (streamError !== null) return;
+      if (err !== null) {
+        streamError = err;
+        return;
       }
-      const declared = file.originalSize ?? 0;
-      if (declared < 0 || declared > maxTotalBytes) {
-        throw new ZipBombLimitError(
-          `Archive entry "${file.name}" exceeds ${Math.round(maxTotalBytes / (1024 * 1024))} MB limit.`
+      entryBytes += data.byteLength;
+      actualTotal += data.byteLength;
+      if (actualTotal > maxTotalBytes) {
+        streamError = new ZipBombLimitError(
+          `Archive inflated payload exceeded ${Math.round(maxTotalBytes / (1024 * 1024))} MB RAM guard at "${file.name}".`
         );
+        return;
       }
-      if (declared > 1024 * 1024 && archiveBytes.byteLength > 0 && declared / archiveBytes.byteLength > maxRatio) {
-        throw new ZipBombLimitError(
+      if (entryBytes > 1024 * 1024 && archiveBytes.byteLength > 0 && entryBytes / archiveBytes.byteLength > maxRatio) {
+        streamError = new ZipBombLimitError(
           `Archive entry "${file.name}" triggered ZIP-bomb expansion ratio guard (>${maxRatio}x).`
         );
+        return;
       }
-      cumulativeBytes += declared;
-      if (cumulativeBytes > maxTotalBytes) {
-        throw new ZipBombLimitError(
-          `Archive decompressed payload exceeds ${Math.round(maxTotalBytes / (1024 * 1024))} MB RAM guard.`
-        );
+      chunks.push(data);
+      if (final) {
+        const merged = new Uint8Array(entryBytes);
+        let pos = 0;
+        for (const chunk of chunks) {
+          merged.set(chunk, pos);
+          pos += chunk.byteLength;
+        }
+        result[file.name] = merged;
       }
-      return true;
-    }
-  });
+    };
+    file.start();
+  };
+
+  // Push in 64 KB slices so oversized deflated payloads abort mid-stream before filling RAM.
+  const sliceSize = 65_536;
+  for (let offset = 0; offset < archiveBytes.byteLength; offset += sliceSize) {
+    const end = Math.min(offset + sliceSize, archiveBytes.byteLength);
+    unzipper.push(archiveBytes.subarray(offset, end), end >= archiveBytes.byteLength);
+    if (streamError !== null) throw streamError;
+  }
+  if (archiveBytes.byteLength === 0) {
+    unzipper.push(archiveBytes, true);
+  }
+  if (streamError !== null) throw streamError;
+
+  return result;
 }
 
 /**

@@ -206,13 +206,34 @@ export async function signPdfIncremental(
     const val = Number(m[1] ?? 0);
     if (val > maxSize) maxSize = val;
   }
-  const rootMatch = /\/Root\s+(\d+\s+\d+\s+R)/.exec(latin);
-  const rootRef = rootMatch?.[1] ?? '1 0 R';
+  const rootRe = /\/Root\s+(\d+\s+\d+\s+R)/g;
+  let rootRef = '1 0 R';
+  while ((m = rootRe.exec(latin)) !== null) {
+    if (m[1]) rootRef = m[1];
+  }
+
+  const encodePdfString = (raw: string): string => {
+    const cleaned = raw.replace(/[\r\n]/g, ' ');
+    let ascii = true;
+    for (let i = 0; i < cleaned.length; i += 1) {
+      if (cleaned.charCodeAt(i) > 0x7e || cleaned.charCodeAt(i) < 0x20) {
+        ascii = false;
+        break;
+      }
+    }
+    if (ascii) return `(${cleaned.replace(/[()\\]/g, '\\$&')})`;
+    // UTF-16BE with BOM per ISO 32000-1 Section 7.9.2.2
+    let hex = 'FEFF';
+    for (let i = 0; i < cleaned.length; i += 1) {
+      hex += cleaned.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0');
+    }
+    return `<${hex}>`;
+  };
 
   const sigObjNum = maxSize;
   const newSize = sigObjNum + 1;
-  const reason = (options.reason ?? 'Digitally signed offline by Chroniq').replace(/[()\\]/g, '');
-  const location = (options.location ?? 'Local Browser').replace(/[()\\]/g, '');
+  const reason = encodePdfString(options.reason ?? 'Digitally signed offline by Chroniq');
+  const location = encodePdfString(options.location ?? 'Local Browser');
   const byteRangePlaceholder = '[0000000000 0000000000 0000000000 0000000000]';
   const contentsPlaceholder = `<${'0'.repeat(RESERVED_HEX_LEN)}>`;
 
@@ -222,17 +243,18 @@ export async function signPdfIncremental(
     `\n${sigObjNum} 0 obj\n` +
     `<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached ` +
     `/ByteRange ${byteRangePlaceholder} ` +
-    `/Reason (${reason}) /Location (${location}) ` +
+    `/Reason ${reason} /Location ${location} ` +
     `/Contents ${contentsPlaceholder} >>\nendobj\n`;
+  const sigObjBytes = enc.encode(sigObjText);
   const sigObjOffset = baseOffset + 1;
-  const xrefOffset = baseOffset + sigObjText.length;
+  const xrefOffset = baseOffset + sigObjBytes.byteLength;
   const xrefText =
     `xref\n${sigObjNum} 1\n` +
     `${String(sigObjOffset).padStart(10, '0')} 00000 n \n` +
     `trailer\n<< /Size ${newSize} /Root ${rootRef} /Prev ${lastStartXref} >>\n` +
     `startxref\n${xrefOffset}\n%%EOF\n`;
 
-  const combined = concatBytes(originalPdf, enc.encode(sigObjText), enc.encode(xrefText));
+  const combined = concatBytes(originalPdf, sigObjBytes, enc.encode(xrefText));
   const combinedLatin = new TextDecoder('latin1').decode(combined);
 
   const contentsStartToken = '/Contents <';

@@ -9,7 +9,7 @@ export interface HarSanitizeOptions {
 
 export interface DiffLine {
   readonly lineNumber: number;
-  readonly kind: 'same' | 'removed' | 'added';
+  readonly kind: 'same' | 'removed' | 'added' | 'changed';
   readonly before: string;
   readonly after: string;
 }
@@ -19,6 +19,7 @@ export interface HarSanitizeResult {
   readonly findingsCount: number;
   readonly countsByCategory: Readonly<Record<string, number>>;
   readonly diffLines: readonly DiffLine[];
+  readonly diffTruncated: boolean;
 }
 
 const DEFAULT_SENSITIVE_HEADERS = new Set([
@@ -98,6 +99,25 @@ function sanitizeUrl(
         bump('query-secret');
       }
     }
+    if (parsed.hash.length > 1) {
+      const rawHash = parsed.hash.slice(1);
+      if (rawHash.includes('=')) {
+        const fragParams = new URLSearchParams(rawHash);
+        let changed = false;
+        for (const key of Array.from(fragParams.keys())) {
+          const lower = key.toLowerCase();
+          if (SECRET_QUERY_PARAMS.has(lower) || customLower.has(lower)) {
+            fragParams.set(key, '[REDACTED]');
+            bump('fragment-secret');
+            changed = true;
+          }
+        }
+        if (changed) parsed.hash = `#${fragParams.toString()}`;
+      }
+      if (opts.stripJwtAndApiKeys) {
+        parsed.hash = `#${redactStringSecrets(parsed.hash.slice(1), bump)}`;
+      }
+    }
     return opts.stripJwtAndApiKeys ? redactStringSecrets(parsed.toString(), bump) : parsed.toString();
   } catch {
     return opts.stripJwtAndApiKeys ? redactStringSecrets(rawUrl, bump) : rawUrl;
@@ -157,11 +177,25 @@ export function sanitizeHar(rawHarJson: string, options: HarSanitizeOptions = {}
     return cookies.map((c: Record<string, unknown>) => ({ ...c, value: '[REDACTED_COOKIE]' }));
   };
 
+  const scrubQueryArray = (queryString: unknown): void => {
+    if (!Array.isArray(queryString)) return;
+    for (const q of queryString as Array<{ name?: string; value?: string }>) {
+      const nameLower = (q.name ?? '').toLowerCase();
+      if (SECRET_QUERY_PARAMS.has(nameLower) || customLower.has(nameLower)) {
+        q.value = '[REDACTED]';
+        bump('query-secret');
+      } else if (opts.stripJwtAndApiKeys && typeof q.value === 'string') {
+        q.value = redactStringSecrets(q.value, bump);
+      }
+    }
+  };
+
   for (const entry of sanitized.log?.entries ?? []) {
     if (entry.request !== undefined) {
       if (typeof entry.request.url === 'string') {
         entry.request.url = sanitizeUrl(entry.request.url, opts, bump);
       }
+      scrubQueryArray(entry.request.queryString);
       scrubHeaders(entry.request.headers);
       entry.request.cookies = scrubCookies(entry.request.cookies);
       if (opts.stripPostBodies && entry.request.postData !== undefined) {
@@ -178,6 +212,9 @@ export function sanitizeHar(rawHarJson: string, options: HarSanitizeOptions = {}
     }
 
     if (entry.response !== undefined) {
+      if (typeof entry.response.redirectURL === 'string' && entry.response.redirectURL.length > 0) {
+        entry.response.redirectURL = sanitizeUrl(entry.response.redirectURL, opts, bump);
+      }
       scrubHeaders(entry.response.headers);
       entry.response.cookies = scrubCookies(entry.response.cookies);
       const content = entry.response.content as Record<string, unknown> | undefined;
@@ -196,9 +233,11 @@ export function sanitizeHar(rawHarJson: string, options: HarSanitizeOptions = {}
   for (let i = 0; i < Math.min(maxLen, 500); i += 1) {
     const b = beforeLines[i] ?? '';
     const a = afterLines[i] ?? '';
+    const kind: DiffLine['kind'] =
+      b === a ? 'same' : b === '' ? 'added' : a === '' ? 'removed' : 'changed';
     diffLines.push({
       lineNumber: i + 1,
-      kind: b === a ? 'same' : 'removed',
+      kind,
       before: b,
       after: a
     });
@@ -208,6 +247,7 @@ export function sanitizeHar(rawHarJson: string, options: HarSanitizeOptions = {}
     sanitizedJson,
     findingsCount: totalFindings,
     countsByCategory: counts,
-    diffLines
+    diffLines,
+    diffTruncated: maxLen > 500
   };
 }

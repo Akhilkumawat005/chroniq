@@ -83,20 +83,32 @@ export default function PdfStudioWorkspace(props: Props) {
   const runAction = async (): Promise<void> => {
     setBusy(true); setError(null);
     try {
-      if (p === 'text-to-pdf') {
+      if (p === 'text-to-pdf' || p === 'latex') {
         const doc = await PDFDocument.create();
         const font = await doc.embedFont(StandardFonts.Helvetica);
         const page = doc.addPage(PageSizes.A4);
         const lines = plainInput.split(/\r?\n/);
         let y = 790;
         for (const line of lines.slice(0, 48)) {
-          page.drawText(line.slice(0, 95), { x: 48, y, size: 11, font, color: rgb(0.08, 0.1, 0.18) });
+          page.drawText(line.slice(0, 95).replace(/[^\x20-\x7E]/g, ' '), { x: 48, y, size: 11, font, color: rgb(0.08, 0.1, 0.18) });
           y -= 16;
         }
         const out = await doc.save({ useObjectStreams: true });
         downloadBytes(out, `${tool.slug}.pdf`);
-        setStatus(`Exported ${formatBytes(out.byteLength)} PDF locally`);
+        setStatus(p === 'latex'
+          ? `Exported plain-text draft PDF (${formatBytes(out.byteLength)}) — full Typst layout requires Typst WASM compiler hook`
+          : `Exported ${formatBytes(out.byteLength)} PDF locally`);
         return;
+      }
+
+      if (p === 'office-pdf') {
+        throw new Error('Exact Office-to-PDF pagination requires LibreOffice and is not emulated with fake output. Use the Archives OOXML studio for formula-safe compression and metadata scrubbing.');
+      }
+      if (p === 'unlock') {
+        throw new Error('PDF password decryption requires qpdf WASM decrypt wiring and is not silently bypassed.');
+      }
+      if (p === 'to-images') {
+        throw new Error('PDF-to-image rasterization requires PDF.js worker rendering and is not silently bypassed.');
       }
 
       const first = files[0];
@@ -173,6 +185,29 @@ export default function PdfStudioWorkspace(props: Props) {
 
       const doc = await PDFDocument.load(first.bytes);
       const count = doc.getPageCount();
+      if (p === 'nup') {
+        const outDoc = await PDFDocument.create();
+        const [sheetW, sheetH] = PageSizes.A4;
+        const srcPages = doc.getPages();
+        for (let i = 0; i < srcPages.length; i += 2) {
+          const sheet = outDoc.addPage([sheetH, sheetW]); // Landscape A4 holding 2 pages side-by-side
+          const left = await outDoc.embedPage(srcPages[i]!);
+          const halfW = sheetH / 2 - 24;
+          const availH = sheetW - 36;
+          const ls = Math.min(halfW / left.width, availH / left.height);
+          sheet.drawPage(left, { x: 16, y: (sheetW - left.height * ls) / 2, width: left.width * ls, height: left.height * ls });
+          const rightSrc = srcPages[i + 1];
+          if (rightSrc !== undefined) {
+            const right = await outDoc.embedPage(rightSrc);
+            const rs = Math.min(halfW / right.width, availH / right.height);
+            sheet.drawPage(right, { x: sheetH / 2 + 8, y: (sheetW - right.height * rs) / 2, width: right.width * rs, height: right.height * rs });
+          }
+        }
+        const out = await outDoc.save({ useObjectStreams: true });
+        downloadBytes(out, `2up-${first.name}`);
+        setStatus(`Imposed ${count} page(s) into ${outDoc.getPageCount()} 2-up landscape sheet(s)`);
+        return;
+      }
       if (p === 'split' || p === 'odd-even' || p === 'delete' || p === 'reorder' || p === 'reverse' || p === 'duplicate') {
         let idx: number[];
         if (p === 'odd-even') idx = doc.getPageIndices().filter((i) => (oddEven === 'odd' ? i % 2 === 0 : i % 2 === 1));

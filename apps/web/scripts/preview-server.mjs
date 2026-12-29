@@ -30,14 +30,23 @@ const MIME_MAP = {
 };
 
 const server = http.createServer((req, res) => {
-  const reqUrl = new URL(req.url ?? '/', `http://${host}:${port}`);
+  const reqUrl = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
   if (reqUrl.pathname === '/__isolation_probe__') {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end('probe endpoint should be blocked by connect-src none before reaching server');
     return;
   }
 
-  let safePath = path.normalize(decodeURIComponent(reqUrl.pathname)).replace(/^(\.\.[/\\])+/, '');
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(reqUrl.pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad request URI');
+    return;
+  }
+
+  let safePath = path.normalize(decodedPath).replace(/^(\.\.[/\\])+/, '');
   if (safePath === '/' || safePath === '\\') {
     safePath = 'index.html';
   } else if (safePath.startsWith('/') || safePath.startsWith('\\')) {
@@ -45,7 +54,7 @@ const server = http.createServer((req, res) => {
   }
 
   let target = path.resolve(distDir, safePath);
-  if (!target.startsWith(distDir)) {
+  if (target !== distDir && !target.startsWith(distDir + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
@@ -89,7 +98,7 @@ function listenWithFallback(startPort, maxAttempts = 20) {
       process.exit(1);
     });
     server.listen(current, host, () => {
-      console.log(`Chroniq is running at http://${host}:${current}/`);
+      console.log(`Chroniq is running at http://127.0.0.1:${current}/`);
       console.log('Press Ctrl+C to stop.');
     });
   };

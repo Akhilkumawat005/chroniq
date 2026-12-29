@@ -8,6 +8,7 @@ import {
   loadPackCatalog,
   type PackManifestItem
 } from '../lib/pack-manager.ts';
+import { useDialogA11y } from '../lib/useDialogA11y.ts';
 
 interface PackManagerDrawerProps {
   readonly open: boolean;
@@ -29,6 +30,7 @@ export function PackManagerDrawer({
   const [packs, setPacks] = useState<readonly PackManifestItem[]>([]);
   const [installedIds, setInstalledIds] = useState<readonly string[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const dialogRef = useDialogA11y(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -59,11 +61,12 @@ export function PackManagerDrawer({
 
   return (
     <div className="wb-backdrop fixed inset-0 z-40 flex justify-end" onClick={onClose}>
+      <div ref={dialogRef} className="flex h-full w-full max-w-xl">
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Offline Pack Manager"
-        className="wb-surface flex h-full w-full max-w-xl flex-col gap-3 overflow-y-auto border-y-0 border-r-0 p-4 shadow-2xl"
+        className="wb-surface flex h-full w-full flex-col gap-3 overflow-y-auto border-y-0 border-ie-0 p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="wb-border flex items-center justify-between border-b pb-3">
@@ -71,7 +74,7 @@ export function PackManagerDrawer({
             <HardDriveDownload className="h-4 w-4 text-blue-500" />
             <h2 className="text-base font-semibold">Offline Downloads</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close pack manager">
+          <button type="button" onClick={onClose} aria-label="Close pack manager" className="inline-flex h-8 w-8 items-center justify-center rounded-lg cq-btn-ghost">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -140,7 +143,7 @@ export function PackManagerDrawer({
                       </span>
                     ) : (
                       <span className="wb-surface rounded px-2 py-1 text-[10px] font-medium">
-                        {pack.tier === 2 ? 'Opt-in AI' : 'On demand'}
+                        {pack.tier === 2 ? 'Weights required' : 'Available in app'}
                       </span>
                     )}
                     {pack.tier > 0 && installedIds.includes(pack.id) && (
@@ -160,6 +163,7 @@ export function PackManagerDrawer({
           })}
         </ul>
       </aside>
+      </div>
     </div>
   );
 }

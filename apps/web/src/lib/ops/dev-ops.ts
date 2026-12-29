@@ -157,8 +157,9 @@ export function convertCurlToCode(curl: string, target: 'fetch' | 'axios' | 'htt
   if (target === 'axios') {
     return `const res = await axios(${JSON.stringify({ url, method, headers, ...(body ? { data: body } : {}) }, null, 2)});`;
   }
-  const hArgs = Object.entries(headers).map(([k, v]) => `'${k}:${v}'`).join(' ');
-  return `http ${method} ${url}${hArgs ? ` ${hArgs}` : ''}`;
+  const sq = (val: string): string => `'${val.replace(/'/g, "'\\''")}'`;
+  const hArgs = Object.entries(headers).map(([k, v]) => sq(`${k}:${v}`)).join(' ');
+  return `http ${sq(method)} ${sq(url)}${hArgs ? ` ${hArgs}` : ''}`;
 }
 
 export function stripTrackingParams(rawUrl: string): string {

@@ -93,7 +93,7 @@ const REGEX_DETECTORS: readonly {
   { type: 'JWT', regex: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g },
   {
     type: 'API_KEY',
-    regex: /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g
+    regex: /(?:-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{22,}|glpat-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b)/g
   },
   { type: 'SSN', regex: /\b\d{3}-\d{2}-\d{4}\b/g, validate: isValidSsn },
   {
@@ -251,6 +251,15 @@ export async function openPiiVault(
   vault: EncryptedPiiVault,
   key: CryptoKey
 ): Promise<Record<string, string>> {
+  if (vault.algorithm !== 'AES-256-GCM') {
+    throw new Error(`Unsupported PII vault algorithm: ${String(vault.algorithm)}`);
+  }
+  if (!/^[0-9a-f]{24}$/i.test(vault.ivHex)) {
+    throw new Error('Invalid PII vault IV: expected 12-byte (24-char) hex string.');
+  }
+  if (vault.ciphertextHex.length === 0 || vault.ciphertextHex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(vault.ciphertextHex)) {
+    throw new Error('Invalid PII vault ciphertext hex encoding.');
+  }
   const iv = hexToBytes(vault.ivHex);
   const ct = hexToBytes(vault.ciphertextHex);
   const ivBuf = new ArrayBuffer(iv.byteLength);

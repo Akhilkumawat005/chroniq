@@ -53,14 +53,20 @@ export class PluginCircuitBreaker {
  * NEVER allows combining allow-scripts with allow-same-origin.
  */
 export function buildPluginIframeSandbox(requestedTokens: readonly string[] = ['allow-scripts']): string {
-  const tokenSet = new Set(requestedTokens.map((t) => t.trim().toLowerCase()).filter(Boolean));
-  if (tokenSet.has('allow-same-origin')) {
-    throw new Error(
-      'Security violation: plugin iframe MUST NEVER combine allow-scripts with allow-same-origin.'
-    );
+  const ALLOWED = new Set(['allow-scripts']);
+  for (const raw of requestedTokens) {
+    const token = raw.trim().toLowerCase();
+    if (token.length === 0) continue;
+    if (token === 'allow-same-origin') {
+      throw new Error(
+        'Security violation: plugin iframe MUST NEVER combine allow-scripts with allow-same-origin.'
+      );
+    }
+    if (!ALLOWED.has(token)) {
+      throw new Error(`Security violation: disallowed plugin iframe sandbox token "${token}".`);
+    }
   }
-  tokenSet.add('allow-scripts');
-  return Array.from(tokenSet).join(' ');
+  return 'allow-scripts';
 }
 
 let cachedRunnerPromise: ReturnType<typeof loadQuickJs> | null = null;

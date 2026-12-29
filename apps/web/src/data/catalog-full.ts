@@ -152,8 +152,6 @@ const RAW_TOOLS: readonly ToolTuple[] = [
   ['green-screen-remover', 'Chroma Green Keyer', 'images', 'image', 'green-screen', 'img.pixel.ops', 0, 'Key solid green-screen backgrounds to alpha transparent.'],
   ['remove-white-background', 'Solid White Keyer', 'images', 'image', 'white-bg', 'img.pixel.ops', 0, 'Convert pure-white flat backdrops into transparent PNG.'],
   ['signature-extractor', 'Ink Signature Extractor', 'images', 'image', 'white-bg', 'img.pixel.ops', 0, 'Lift dark ink signatures off bright scanned paper.'],
-  ['remove-image-background', 'AI Background Removal (BEN2)', 'images', 'ai', 'bg', 'ai.bg.ben2', 2, 'Opt-in MIT BEN2 FP16 ONNX matting — zero corner-pixel hacks.', true],
-  ['remove-background', 'Background Removal (Tier 2)', 'images', 'ai', 'bg', 'ai.bg.ben2', 2, 'Pack-gated BEN2 WebGPU/WASM subject cutout.'],
   ['color-extractor', 'Dominant Color Extractor', 'images', 'image', 'palette', 'img.pixel.ops', 0, 'Extract dominant hex swatches from any image.'],
   ['image-palette', 'Image Palette Generator', 'images', 'image', 'palette', 'img.pixel.ops', 0, 'Sample color palette swatches straight from pixels.'],
   ['color-blindness-simulator', 'Color-Blindness Preview', 'images', 'image', 'deuteranopia', 'img.pixel.ops', 0, 'Simulate protanopia, deuteranopia & tritanopia matrices.'],
@@ -204,7 +202,7 @@ const RAW_TOOLS: readonly ToolTuple[] = [
   ['encrypt-pdf-aes256', 'AES-256 PDF Lock', 'pdf', 'pdf', 'encrypt', 'pdf.encrypt.aes256', 1, 'Encrypt PDF with V=5/R=6 inside Zone B worker.', true],
   ['pdf-restrict', 'Restrict PDF Permissions', 'pdf', 'pdf', 'encrypt', 'pdf.encrypt.aes256', 1, 'Apply AES-256 encryption with owner lock.'],
   ['pdf-change-password', 'Change PDF Password', 'pdf', 'pdf', 'encrypt', 'pdf.encrypt.aes256', 1, 'Re-encrypt document under a fresh AES-256 secret.'],
-  ['pdf-unlock', 'Unlock Password PDF', 'pdf', 'pdf', 'unlock', 'pdf.edit', 0, 'Decrypt known-password PDFs into unprotected copies.'],
+  ['pdf-unlock', 'Unlock Password PDF', 'pdf', 'pdf', 'unlock', 'pdf.decrypt.qpdf', 0, 'Decrypt known-password PDFs locally via qpdf-wasm.'],
   ['pdf-sign', 'Sign PDF (PKCS#7 CMS)', 'pdf', 'pdf', 'sign', 'pdf.sign.incremental', 1, 'Incremental update X.509 detached signature.', true],
   ['sign-pdf-pades', 'PAdES Incremental Signer', 'pdf', 'pdf', 'sign', 'pdf.sign.incremental', 1, 'Preserve PDF prefix bytes verbatim with /ByteRange.'],
   ['pdf-redact', 'Redact PDF (Sanitize Mode)', 'pdf', 'pdf', 'redact', 'forensics.pdf.inspect', 1, 'Inspect & flag sensitive layers; pair with Reconstruction.'],
@@ -237,9 +235,6 @@ const RAW_TOOLS: readonly ToolTuple[] = [
   ['text-to-pdf', 'Text to PDF Generator', 'pdf', 'pdf', 'text-to-pdf', 'pdf.edit', 0, 'Typeset plain text into paginated PDF pages.'],
   ['markdown-to-pdf', 'Markdown to PDF', 'pdf', 'pdf', 'text-to-pdf', 'pdf.edit', 0, 'Convert Markdown notes into clean PDF sheets.'],
   ['html-to-pdf', 'HTML Text to PDF', 'pdf', 'pdf', 'text-to-pdf', 'pdf.edit', 0, 'Strip markup and render structured text PDF.'],
-  ['docx-to-pdf', 'DOCX to PDF Summary', 'pdf', 'pdf', 'office-pdf', 'compress.ooxml.media', 0, 'Extract DOCX text locally into a readable PDF.'],
-  ['pptx-to-pdf', 'PPTX to PDF Summary', 'pdf', 'pdf', 'office-pdf', 'compress.ooxml.media', 0, 'Extract PPTX slide text into PDF handouts.'],
-  ['xlsx-to-pdf', 'XLSX to PDF Summary', 'pdf', 'pdf', 'office-pdf', 'compress.ooxml.media', 0, 'Extract XLSX sheet rows into PDF summary tables.'],
   ['latex-editor', 'Typst / LaTeX Editor', 'pdf', 'pdf', 'latex', 'pdf.typst.wasm', 1, 'Offline technical typesetting workspace (Typst WASM).'],
 
   // ===================== DATA (40+ capabilities) =====================
@@ -669,7 +664,6 @@ const RAW_TOOLS: readonly ToolTuple[] = [
   ['extract-audio', 'Extract Audio (WAV Note)', 'media', 'media', 'normalize', 'media.audio.dsp', 0, 'Decode compatible media tracks to 16-bit WAV.'],
   ['gif-maker-media', 'Frame Sequence Builder', 'media', 'media', 'video-inspect', 'media.webcodecs.probe', 0, 'Grab snapshots sequentially for animations.'],
   ['subtitle-editor', 'SRT / WebVTT Subtitle Editor', 'media', 'ai', 'asr', 'ai.asr.subtitles', 2, 'Validate cue overlaps & export .srt / .vtt files.', true],
-  ['paddle-ocr', 'Offline OCR (Paddle / Tesseract)', 'pdf', 'ai', 'ocr', 'ai.ocr.paddle', 2, 'Tier 2 PaddleOCR pack + Tesseract fallback.']
 ];
 
 export const TOOLS: readonly ChroniqTool[] = RAW_TOOLS.map(

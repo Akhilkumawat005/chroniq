@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const LOCAL_ORIGIN = `http://127.0.0.1:${process.env.PORT ?? 4179}`;
 
-test('Chroniq offline E2E renders dark/light UI, searches 572 tools, runs QR/JSON/PDF/HAR/PII/privacy probe with 0 outbound requests', async ({
+test('Chroniq offline E2E renders dark/light UI, searches 566 tools, runs QR/JSON/PDF/HAR/PII/privacy probe with 0 outbound requests', async ({
   page
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -82,7 +82,7 @@ test('Chroniq offline E2E renders dark/light UI, searches 572 tools, runs QR/JSO
   // Presets -> HAR Sanitizer -> side-by-side diff
   await page.getByTestId('nav-home').click();
   await page.getByTestId('home-page').getByRole('button', { name: 'Quick presets' }).click();
-  await expect(page.getByTestId('preset-directory')).toContainText('Quick Presets (36 Workflows');
+  await expect(page.getByTestId('preset-directory')).toContainText('Quick Presets (35 Workflows');
   await page.getByTestId('launch-preset-sanitize-har-file').click();
   await page.getByTestId('run-har-sample').click();
   await expect(page.getByTestId('har-diff-view')).toContainText('[REDACTED_COOKIE]');

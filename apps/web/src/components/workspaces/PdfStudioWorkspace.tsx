@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Download, Trash2, Upload } from 'lucide-react';
 import { PDFDocument, PageSizes, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { useRef, useState } from 'react';
+import { loadPdfDocumentLocal } from '@workbench/engine-pdf-compliance';
 import type { ChroniqTool } from '../../data/catalog-full.ts';
 import { isolateBridge } from '../../lib/isolate-bridge.ts';
 import { formatBytes } from '../../lib/pack-manager.ts';
@@ -101,18 +102,57 @@ export default function PdfStudioWorkspace(props: Props) {
         return;
       }
 
-      if (p === 'office-pdf') {
-        throw new Error('Exact Office-to-PDF pagination requires LibreOffice and is not emulated with fake output. Use the Archives OOXML studio for formula-safe compression and metadata scrubbing.');
-      }
-      if (p === 'unlock') {
-        throw new Error('PDF password decryption requires qpdf WASM decrypt wiring and is not silently bypassed.');
-      }
-      if (p === 'to-images') {
-        throw new Error('PDF-to-image rasterization requires PDF.js worker rendering and is not silently bypassed.');
-      }
-
       const first = files[0];
       if (!first) { setError('Please select a file first.'); return; }
+
+      if (p === 'unlock') {
+        const pw = password;
+        setPassword('');
+        const base = import.meta.env.BASE_URL || '/';
+        const wasmRes = await fetch(`${base}wasm/pdf/qpdf.wasm`);
+        if (!wasmRes.ok) throw new Error(`Failed to load local qpdf.wasm (${wasmRes.status}).`);
+        const wasmBinary = await wasmRes.arrayBuffer();
+        const ab = new ArrayBuffer(first.bytes.byteLength);
+        new Uint8Array(ab).set(first.bytes);
+        const res = await isolateBridge.runWorker(
+          'pdf-ooxml',
+          'pdf.decrypt.qpdf',
+          { id: `unlock-${Date.now()}`, mimeType: 'application/pdf', byteLength: ab.byteLength, filename: first.name, buffer: ab, volatile: props.volatileRamOnly, metadata: {} },
+          { password: pw, wasmBinary },
+          props.volatileRamOnly,
+          `unlock-job-${Date.now()}`
+        );
+        setReport(JSON.stringify(res.output.metadata, null, 2));
+        setStatus(`Unlocked PDF via qpdf-wasm (${res.metrics.durationMs} ms)`);
+        if (res.output.buffer) {
+          downloadBytes(new Uint8Array(res.output.buffer), res.output.filename);
+        }
+        return;
+      }
+
+      if (p === 'to-images') {
+        const base = import.meta.env.BASE_URL || '/';
+        const doc = await loadPdfDocumentLocal(first.bytes, `${base}wasm/pdf/pdf.worker.min.mjs`);
+        try {
+          const targetMime =
+            tool.slug === 'pdf-to-jpg' ? 'image/jpeg' : tool.slug === 'pdf-to-webp' ? 'image/webp' : 'image/png';
+          const ext = targetMime === 'image/jpeg' ? 'jpg' : targetMime === 'image/webp' ? 'webp' : 'png';
+          const limit = Math.min(doc.numPages, 10);
+          for (let i = 1; i <= limit; i += 1) {
+            const canvas = await doc.renderPageToCanvas(i, 1.5);
+            const blob = await new Promise<Blob>((resolve, reject) => {
+              canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Canvas export failed.'))), targetMime, 0.9);
+            });
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            downloadBytes(bytes, `${first.name.replace(/\.pdf$/i, '')}-page-${i}.${ext}`, targetMime);
+          }
+          setReport(JSON.stringify({ pagesExported: limit, totalPages: doc.numPages, format: ext }, null, 2));
+          setStatus(`Rendered and downloaded ${limit} page(s) as ${ext.toUpperCase()} via local PDF.js`);
+        } finally {
+          await doc.destroy();
+        }
+        return;
+      }
 
       if (p === 'images-to-pdf') {
         const doc = await PDFDocument.create();
@@ -168,7 +208,28 @@ export default function PdfStudioWorkspace(props: Props) {
         return;
       }
 
-      if (p === 'inspect' || p === 'to-text') {
+      if (p === 'to-text') {
+        const base = import.meta.env.BASE_URL || '/';
+        const doc = await loadPdfDocumentLocal(first.bytes, `${base}wasm/pdf/pdf.worker.min.mjs`);
+        try {
+          const text = await doc.extractAllText(50);
+          const words = text.split(/\s+/).filter(Boolean).length;
+          if (tool.slug === 'pdf-to-html') {
+            const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            setReport(`<article>\n<pre>${esc}</pre>\n</article>`);
+          } else if (tool.slug === 'pdf-word-counter') {
+            setReport(`Pages: ${doc.numPages}\nWords: ${words}\nCharacters: ${text.length}\n\n${text.slice(0, 1200)}`);
+          } else {
+            setReport(text);
+          }
+          setStatus(`Extracted ${words} word(s) across ${Math.min(doc.numPages, 50)} page(s) via local PDF.js`);
+        } finally {
+          await doc.destroy();
+        }
+        return;
+      }
+
+      if (p === 'inspect') {
         const doc = await PDFDocument.load(first.bytes, { ignoreEncryption: true });
         const header = new TextDecoder().decode(first.bytes.slice(0, 10));
         const info = {
@@ -271,11 +332,6 @@ export default function PdfStudioWorkspace(props: Props) {
             <strong>Typst WASM Runtime Staged:</strong> Self-hosted compiler/renderer assets are staged inside <code>public/wasm/</code>. Paste source below to draft offline templates or export text PDFs.
           </div>
         )}
-        {p === 'office-pdf' && (
-          <div className="cq-warn-box rounded-xl p-3 leading-relaxed">
-            <strong>Honest Fidelity Note:</strong> Exact Word/PowerPoint/Excel pagination requires a local LibreOffice engine; for formula-safe media compression &amp; deep forensic scrubbing use the Archives OOXML studio.
-          </div>
-        )}
 
         {p === 'text-to-pdf' || p === 'latex' ? (
           <textarea rows={9} value={plainInput} onChange={(e) => setPlainInput(e.target.value)} className="cq-well w-full rounded-xl p-3 font-mono" />
@@ -296,7 +352,7 @@ export default function PdfStudioWorkspace(props: Props) {
             <button type="button" onClick={() => fileRef.current?.click()} className="cq-btn-brand rounded-lg px-4 py-2 font-semibold">
               Browse Files
             </button>
-            <input ref={fileRef} type="file" multiple={p === 'merge' || p === 'images-to-pdf'} accept={p === 'images-to-pdf' ? 'image/png,image/jpeg' : 'application/pdf,.docx,.pptx,.xlsx'} className="hidden" onChange={(e) => void handleUpload(e.target.files)} />
+            <input ref={fileRef} type="file" multiple={p === 'merge' || p === 'images-to-pdf'} accept={p === 'images-to-pdf' ? 'image/png,image/jpeg' : 'application/pdf'} className="hidden" onChange={(e) => void handleUpload(e.target.files)} />
           </div>
         )}
 
@@ -340,8 +396,8 @@ export default function PdfStudioWorkspace(props: Props) {
           {(p === 'watermark' || p === 'header-footer' || p === 'bates' || p === 'date-stamp' || p === 'sign') && (
             <input type="text" value={stampText} onChange={(e) => setStampText(e.target.value)} placeholder="Stamp / prefix / signer" className="cq-well w-52 rounded-lg px-3 py-2" />
           )}
-          {p === 'encrypt' && (
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="AES-256 password (cleared on submit)" className="cq-well w-64 rounded-lg px-3 py-2" />
+          {(p === 'encrypt' || p === 'unlock') && (
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={p === 'unlock' ? 'Current PDF password (cleared on submit)' : 'AES-256 password (cleared on submit)'} className="cq-well w-64 rounded-lg px-3 py-2" />
           )}
           <button type="button" disabled={busy} onClick={() => void runAction()} className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-semibold">
             <Download className="h-3.5 w-3.5" /> {busy ? 'Working…' : `Run ${tool.name}`}

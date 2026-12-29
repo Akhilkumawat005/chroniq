@@ -44,7 +44,7 @@ export function ChroniqTopNav(props: ChroniqTopNavProps) {
     { id: 'catalog', label: 'Tools' },
     { id: 'pipeline', label: 'Workflows' },
     { id: 'studios', label: 'Pro Tools' },
-    { id: 'ai', label: 'Offline AI' }
+    { id: 'ai', label: 'Privacy Lab' }
   ];
 
   return (

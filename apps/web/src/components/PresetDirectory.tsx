@@ -17,12 +17,12 @@ interface PresetDirectoryProps {
 }
 
 const STUDIO_FILTERS = [
-  { id: 'all', label: 'All (36)' },
+  { id: 'all', label: `All (${presetSpec.presets.length})` },
   { id: 'compress', label: 'Compress & OOXML' },
   { id: 'pdf-compliance', label: 'PDF & Scrubber' },
   { id: 'media-webcodecs', label: 'Media WebCodecs' },
   { id: 'data-forensics', label: 'SQL & Forensics' },
-  { id: 'ai-tier2', label: 'Offline AI' }
+  { id: 'ai-tier2', label: 'Privacy Lab' }
 ] as const;
 
 export function PresetDirectory({ onLaunchPreset }: PresetDirectoryProps) {

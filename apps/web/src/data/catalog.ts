@@ -158,11 +158,11 @@ export const STUDIO_CATALOG: readonly StudioRoadmapItem[] = [
   },
   {
     id: 'ai-tier2',
-    name: 'Opt-In Tier 2 AI Packs (WebGPU)',
+    name: 'Local Privacy & Subtitles',
     phase: 3,
     tier: 2,
     status: 'ready',
-    summary: 'Pre-LLM PII Firewall, BEN2 Background Removal, PaddleOCR/Tesseract OCR & Moonshine transcription.'
+    summary: 'Reversible Pre-LLM PII Firewall with AES-256-GCM vault & SRT/WebVTT Subtitle Editor.'
   },
   {
     id: 'ecosystem-phase4',

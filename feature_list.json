@@ -28,11 +28,11 @@
       "evidence": ["tests/unit/pipeline-executor.test.ts", "tests/unit/recipe-codec.test.ts"]
     },
     {
-      "id": "catalog-572-tools",
+      "id": "catalog-566-tools",
       "area": "web",
       "status": "verified",
-      "title": "572 unique tools across 12 families projected into 11 lazy workspaces",
-      "acceptance": "All 572 tool IDs unique, zero brand contamination, multi-token search works, lazy chunking keeps main.js ~140 kB gzip.",
+      "title": "566 unique tools across 12 families projected into 11 lazy workspaces",
+      "acceptance": "All 566 tool IDs unique, zero brand contamination, unbundled/non-viable stubs removed, multi-token search works, lazy chunking keeps main.js ~142 kB gzip.",
       "evidence": ["tests/unit/catalog-full.test.ts", "tests/e2e/offline-workbench.spec.ts"]
     },
     {
@@ -84,11 +84,19 @@
       "evidence": [".github/workflows/release.yml", ".github/workflows/pages.yml", "scripts/generate-sri.mjs"]
     },
     {
+      "id": "pdf-unlock-render-extract",
+      "area": "engine",
+      "status": "verified",
+      "title": "Offline PDF unlock (qpdf-wasm Zone B), PDF-to-Images, and PDF-to-Text (pdfjs-dist)",
+      "acceptance": "Decrypts AES-256 PDF via pre-fetched qpdf.wasm in Zone B (connect-src 'none'), rejects wrong password, extracts text and renders crisp PNG/JPEG/WebP via same-origin pdf.worker.min.mjs with 0 external requests.",
+      "evidence": ["packages/engines/pdf-compliance/src/pdf-decrypt.ts", "packages/engines/pdf-compliance/src/pdf-render.ts"]
+    },
+    {
       "id": "tier2-ai-weights",
       "area": "ai",
-      "status": "external_pack_required",
-      "title": "Opt-in Tier 2 ONNX AI weights (BEN2, GLiNER v2.1+, PaddleOCR, Moonshine)",
-      "acceptance": "Engines and fail-closed gates implemented; real inference requires self-hosted verified weights under /packs/.",
+      "status": "removed_from_live_ui",
+      "title": "Unbundled Tier 2 ONNX AI weights (BEN2, PaddleOCR, Moonshine) — removed from live UI",
+      "acceptance": "Removed non-runnable stubs from catalog/presets/UI; working Pre-LLM PII Firewall and Subtitle Editor stay live. SDK packages remain in packages/engines/ for self-hosters.",
       "evidence": ["tests/unit/ai-phase3.test.ts"]
     },
     {

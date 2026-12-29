@@ -36,7 +36,10 @@ const ALLOWED_DIST_VENDOR_LITERALS = new Set([
   'http://www.apache.org/licenses/LICENSE-2.0',
   'http://${e}',
   'http://www.w3.org/2000/09/xmldsig#',
-  'http://www.w3.org/1999/XSL/Transform'
+  'http://www.w3.org/1999/XSL/Transform',
+  // pdfjs-dist dummy base literals passed only to URL.parse() / new URL() for relative-link parsing (never fetched).
+  'http://example.com',
+  'https://foo.bar'
 ]);
 const ALLOWED_DIST_XMLNS_PREFIXES = [
   'http://www.xfa.org/schema/',

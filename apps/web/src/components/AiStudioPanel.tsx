@@ -1,4 +1,4 @@
-import { AudioLines, Cpu, ImageMinus, ScanText, ShieldCheck } from 'lucide-react';
+import { AudioLines, ShieldCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   formatSrt,
@@ -21,11 +21,11 @@ const SAMPLE_PII_PROMPT = [
 
 const INITIAL_SUBTITLES: readonly SubtitleSegment[] = [
   { id: 1, startSec: 0, endSec: 2.8, text: 'Welcome to Chroniq offline transcription.' },
-  { id: 2, startSec: 3.0, endSec: 6.4, text: 'Audio stays on-device with Moonshine or Whisper ONNX.' }
+  { id: 2, startSec: 3.0, endSec: 6.4, text: 'Edit cue timestamps, catch overlaps, and export SRT or WebVTT locally.' }
 ];
 
-export function AiStudioPanel({ volatileRamOnly, onOpenPackManager }: AiStudioPanelProps) {
-  const [tab, setTab] = useState<'pii' | 'bg' | 'ocr' | 'asr'>('pii');
+export function AiStudioPanel({ volatileRamOnly }: AiStudioPanelProps) {
+  const [tab, setTab] = useState<'pii' | 'asr'>('pii');
   const [promptText, setPromptText] = useState(SAMPLE_PII_PROMPT);
   const [anonymized, setAnonymized] = useState('');
   const [llmReply, setLlmReply] = useState('');
@@ -33,7 +33,6 @@ export function AiStudioPanel({ volatileRamOnly, onOpenPackManager }: AiStudioPa
   const [leakPassed, setLeakPassed] = useState<boolean | null>(null);
   const [vaultMeta, setVaultMeta] = useState<{ tokenCount: number; ivHex: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [bgSlider, setBgSlider] = useState(50);
 
   const [segments, setSegments] = useState<readonly SubtitleSegment[]>(INITIAL_SUBTITLES);
   const [subFormat, setSubFormat] = useState<'srt' | 'vtt'>('srt');
@@ -119,29 +118,17 @@ export function AiStudioPanel({ volatileRamOnly, onOpenPackManager }: AiStudioPa
 
   const tabs = [
     { id: 'pii', label: 'Pre-LLM PII Firewall', icon: ShieldCheck },
-    { id: 'bg', label: 'BEN2 BG Removal', icon: ImageMinus },
-    { id: 'ocr', label: 'Multi-Engine OCR', icon: ScanText },
-    { id: 'asr', label: 'Whisper / Moonshine SRT', icon: AudioLines }
+    { id: 'asr', label: 'SRT / WebVTT Subtitle Editor', icon: AudioLines }
   ] as const;
 
   return (
     <section className="space-y-4" data-testid="ai-studio-panel">
       <div className="wb-surface rounded-2xl p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">On-Device AI Packs</h1>
-            <p className="wb-text-muted mt-1 text-sm">
-              Zero auto-download. All ONNX/WebGPU models are gated behind the Offline Pack Manager with two-step WebGPU → WASM fallback and mandatory <code>dispose()</code> cleanup.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenPackManager}
-            className="wb-surface-muted inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
-          >
-            <Cpu className="h-3.5 w-3.5" />
-            <span>Manage AI Packs</span>
-          </button>
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Local Privacy &amp; Subtitle Tools</h1>
+          <p className="wb-text-muted mt-1 text-sm">
+            Every feature shown here runs immediately in your browser with zero uploads and no model downloads required.
+          </p>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-1.5">
@@ -234,44 +221,9 @@ export function AiStudioPanel({ volatileRamOnly, onOpenPackManager }: AiStudioPa
           </div>
         )}
 
-        {tab === 'bg' && (
-          <div className="space-y-3 text-xs">
-            <div className="wb-warn-soft rounded-xl p-3 leading-relaxed">
-              <strong>Pack Not Installed (Opt-In Only):</strong> BEN2 Background Removal (<code>onnx-community/BEN2-ONNX</code>, MIT, ~219 MiB fp16) never auto-downloads and refuses corner-pixel flood-fill shortcuts. Install it from the Offline Pack Manager to enable inference.
-            </div>
-            <div className="wb-checkerboard flex h-32 items-center justify-center rounded-xl border wb-border">
-              <span className="wb-surface rounded-lg px-3 py-1.5 font-medium">
-                Alpha-Checkerboard Comparison Canvas ({bgSlider}% split)
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={bgSlider}
-              onChange={(e) => setBgSlider(Number(e.target.value))}
-              aria-label="Background removal alpha split slider"
-              className="w-full"
-            />
-          </div>
-        )}
-
-        {tab === 'ocr' && (
-          <div className="space-y-3 text-xs leading-relaxed">
-            <div className="wb-surface-muted rounded-xl p-3">
-              <strong>Default:</strong> PaddleOCR (<code>PP-OCRv5</code> / <code>PP-OCRv6</code> ONNX, WebGPU → WASM CPU fallback) — opt-in Tier 2 pack (~160 MB).
-            </div>
-            <div className="wb-surface-muted rounded-xl p-3">
-              <strong>Data Saver / 100+ Scripts Fallback:</strong> Self-hosted <code>tesseract.js@7.0.0</code> (~4.3 MB trained data per script, zero jsDelivr CDN). Outputs chain directly into <code>embedSearchableTextLayer()</code> for Sanitize-by-Reconstruction PDFs.
-            </div>
-          </div>
-        )}
-
         {tab === 'asr' && (
           <div className="space-y-3 text-xs">
-            <div className="wb-warn-soft rounded-xl p-3">
-              <strong>Model Gate:</strong> Moonshine / Whisper ONNX (~190 MB MIT) is opt-in only. Edit & export <code>.srt</code> / <code>.vtt</code> cues below.
-            </div>
+            <p className="wb-text-muted">Edit timing and captions locally, then copy or export as <code>.srt</code> or <code>.vtt</code>.</p>
             <div className="space-y-2">
               {segments.map((seg, i) => (
                 <div key={seg.id} className="wb-surface-muted flex flex-wrap items-center gap-2 rounded-lg p-2">

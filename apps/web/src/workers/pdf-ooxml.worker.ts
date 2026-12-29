@@ -2,6 +2,7 @@ import { zeroize, type NodeResult, type WorkerRequest, type WorkerResponse } fro
 import { compressImageWasm, compressOoxml, compressPdfPreservingText } from '@workbench/engine-compress';
 import { previewParquetBuffer } from '@workbench/engine-data-forensics';
 import {
+  decryptPdfWithQpdf,
   encryptPdfAes256,
   generateLocalSignerIdentity,
   signPdfIncremental
@@ -104,6 +105,31 @@ workerScope.addEventListener('message', (event: MessageEvent<WorkerRequest>) => 
             guardTriggered: optimized.guardTriggered
           },
           warnings: optimized.warnings
+        };
+      } else if (req.nodeId === 'pdf.decrypt.qpdf') {
+        const pw = typeof req.config.password === 'string' ? req.config.password : '';
+        const wasmBinary = req.config.wasmBinary;
+        if (!(wasmBinary instanceof ArrayBuffer)) {
+          throw new Error('Missing pre-fetched qpdf.wasm binary buffer.');
+        }
+        const decrypted = await decryptPdfWithQpdf(bytes, pw, wasmBinary);
+        const outBuf = copyToAb(decrypted);
+        result = {
+          output: {
+            id: `${req.input.id}:decrypted`,
+            mimeType: 'application/pdf',
+            byteLength: outBuf.byteLength,
+            filename: `unlocked-${req.input.filename}`,
+            buffer: outBuf,
+            volatile: req.volatileRamOnly,
+            metadata: { engine: 'qpdf-wasm (Apache-2.0)', decryptedBytes: outBuf.byteLength }
+          },
+          metrics: {
+            inputBytes: bytes.byteLength,
+            outputBytes: outBuf.byteLength,
+            durationMs: Math.max(1, Math.round(performance.now() - start))
+          },
+          warnings: []
         };
       } else if (req.nodeId === 'pdf.encrypt.aes256') {
         const pw = typeof req.config.password === 'string' ? req.config.password : '';

@@ -3,7 +3,7 @@
   <h1>Chroniq</h1>
   <p><strong>Work with files privately.</strong></p>
   <p>
-    A local-first, zero-upload browser workstation with <strong>572 real utilities</strong> across 12 families.<br />
+    A local-first, zero-upload browser workstation with <strong>566 real utilities</strong> across 12 families.<br />
     Powered by hardened Web Workers, WebAssembly codecs, strict CSP isolation, and opt-in on-device AI.
   </p>
 
@@ -12,8 +12,8 @@
       <img alt="Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Chroniq-2563eb?style=for-the-badge&logo=githubpages&logoColor=white" />
     </a>
     &nbsp;
-    <a href="#572-tools-across-12-families">
-      <img alt="Browse Tools" src="https://img.shields.io/badge/Explore-572_Tools-18181b?style=for-the-badge" />
+    <a href="#566-tools-across-12-families">
+      <img alt="Browse Tools" src="https://img.shields.io/badge/Explore-566_Tools-18181b?style=for-the-badge" />
     </a>
     &nbsp;
     <a href="#quick-start">
@@ -29,7 +29,7 @@
 
   <p>
     <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-09090b?style=flat-square" />
-    <img alt="Tools: 572" src="https://img.shields.io/badge/tools-572%20local-2563eb?style=flat-square" />
+    <img alt="Tools: 566" src="https://img.shields.io/badge/tools-566%20local-2563eb?style=flat-square" />
     <img alt="TypeScript Strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square" />
     <img alt="Zero Uploads" src="https://img.shields.io/badge/network-connect--src%20'none'-10b981?style=flat-square" />
     <img alt="Exact-Pinned Deps" src="https://img.shields.io/badge/deps-exact--pinned-111827?style=flat-square" />
@@ -44,7 +44,7 @@
   <img src="docs/screenshots/overview-dark.png" alt="Chroniq Overview — Dark Mode" width="100%" />
 </p>
 
-| Light Mode (Overview) | All 572 Tools Directory |
+| Light Mode (Overview) | All 566 Tools Directory |
 | :---: | :---: |
 | ![Chroniq Overview Light](docs/screenshots/overview-light.png) | ![Chroniq Catalog](docs/screenshots/catalog.png) |
 
@@ -67,30 +67,30 @@
 | Capability | Typical Online Tool Sites | Chroniq |
 | :--- | :--- | :--- |
 | **File privacy** | Uploads files or relies on unverified promises | Processing frame locked to `connect-src 'none'` with a live **Run Privacy Test** probe |
-| **Architecture** | Hundreds of thin, main-thread wrappers & CDNs | **572 tools** projected from shared, worker-isolated engines into **11 lazy workspaces** (`457 kB` / `140 kB` gzip initial JS) |
-| **Codecs & crypto** | `canvas.toBlob()`, RC4 PDF lock, fake hashes | MozJPEG, OxiPNG, WebP Sharp YUV, lazy AVIF, PDF 2.0 AES-256 (`V=5/R=6`), PKCS#7 signing, OWASP Argon2id + AES-256-GCM |
+| **Architecture** | Hundreds of thin, main-thread wrappers & CDNs | **566 tools** projected from shared, worker-isolated engines into **11 lazy workspaces** (`462 kB` / `142 kB` gzip initial JS) |
+| **Codecs & crypto** | `canvas.toBlob()`, RC4 PDF lock, fake hashes | MozJPEG, OxiPNG, WebP Sharp YUV, lazy AVIF, `qpdf-wasm` PDF unlock, `pdfjs-dist` render/extract, PDF 2.0 AES-256 (`V=5/R=6`), PKCS#7 signing, OWASP Argon2id + AES-256-GCM |
 | **Safety guards** | Silent file bloat or ZIP-bomb crashes | Monotonic **no-bloat guard** + **250 MB ZIP-bomb RAM guard** on every archive/OOXML parser |
 | **Offline & handoff** | Breaks without internet, cloud-only sharing | `chroniq-tier0-v3` Service Worker, opt-in AI packs (`0` auto-download), **real scannable ISO/IEC 18004 QR frames** (`WBQ1:`) |
 | **Large files & memory** | Crashes tabs or leaves files cached | 2 MB **OPFS** chunked streaming + **Private Mode** (zero disk writes, `0x00` buffer wipe) |
-| **Supply chain** | Floating `^`/`~` deps & external scripts | Exact-pinned deps, 40-char SHA-pinned Actions, 89 SHA-384 SRI assets, CycloneDX SBOM & Sigstore SLSA v1.1 provenance |
+| **Supply chain** | Floating `^`/`~` deps & external scripts | Exact-pinned deps, 40-char SHA-pinned Actions, 93 SHA-384 SRI assets, CycloneDX SBOM & Sigstore SLSA v1.1 provenance |
 
 ---
 
 ## Key Capabilities
 
-- **572 Tools, 36 Quick Presets** — chain tools inside the visual **Workflows** builder with `#recipe=` URL-fragment sharing (no server needed) and Web-CLI JSON export.
+- **566 Tools, 35 Quick Presets** — chain tools inside the visual **Workflows** builder with `#recipe=` URL-fragment sharing (no server needed) and Web-CLI JSON export.
 - **Scannable Air-Gap Phone Drop** — click **Send** to turn payloads into checksummed, animated **ISO/IEC 18004 QR codes** (ECC Level M, zero signaling) or configure your own LAN WebRTC endpoint.
-- **Zero Auto-Downloaded AI** — Tier 2 ONNX/WebGPU packs (Pre-LLM PII Firewall, BEN2 Background Removal, PaddleOCR/Tesseract fallback, Moonshine SRT/VTT) stay strictly behind explicit opt-in gates in **Offline Downloads**.
+- **Local Privacy & Subtitle Lab** — includes the working **Reversible Pre-LLM PII Firewall** (AES-256-GCM token vault + 1-click rehydration) and **SRT / WebVTT Subtitle Editor**. Unbundled multi-hundred-MB AI weights (BEN2, PaddleOCR, Moonshine) are excluded from the live UI until self-hosted.
 - **Built-In Companion Tooling** — QuickJS-WASM sandboxed **Plugin SDK** (`allowFetch: false`, `allowFs: false`, opaque iframe RPC) and a local **`chroniq-mcp`** stdio server (`OFFLINE=true` fail-closed).
 
 ---
 
-## 572 Tools Across 12 Families
+## 566 Tools Across 12 Families
 
 | Family | Count | Highlights |
 | :--- | :---: | :--- |
-| **Imaging** | 96 | MozJPEG / OxiPNG / WebP / AVIF compress & convert, lossless EXIF/GPS/EOI scrub, 24 RGBA pixel filters, crops, frames, watermarks, redaction, palettes, ASCII, SVG clean/export |
-| **Documents (PDF)** | 68 | Merge, split, odd/even, delete, reverse, rotate, crop, resize, watermark, Bates legal numbering, flatten, no-bloat compress, AES-256 lock, incremental PKCS#7 sign, forensic scan, Typst staged |
+| **Imaging** | 94 | MozJPEG / OxiPNG / WebP / AVIF compress & convert, lossless EXIF/GPS/EOI scrub, 24 RGBA pixel filters, crops, frames, watermarks, redaction, palettes, ASCII, SVG clean/export |
+| **Documents (PDF)** | 64 | Merge, split, odd/even, delete, reverse, rotate, crop, resize, watermark, Bates legal numbering, flatten, 2-up landscape imposition, no-bloat compress, AES-256 lock, `qpdf-wasm` unlock, `pdfjs-dist` PDF-to-PNG/JPG/WebP & text extraction, incremental PKCS#7 sign, forensic scan |
 | **Developer** | 73 | HAR secret sanitizer + visual diff, Protobuf wire decoder, MsgPack/CBOR, Base32/64/URL/Hex/Binary/Morse/ROT13, SQL/CSS/HTML format, Regex lab, JWT decode & HS256 sign, cURL converters, CIDR, chmod, cron, SemVer, Git helpers, opaque-origin sandbox preview |
 | **Math & Time** | 65 | Safe zero-`eval()` scientific calculator, math helpers, 7 unit families, dates/ISO week/working days/timezones, timer/stopwatch/pomodoro, EMI/SIP/CAGR/tax/salary/BMI/calorie/pace |
 | **Text** | 63 | Counters + Shannon entropy, 12 case converters, 8 Unicode styles, 12 line cleaners, find/replace & redactor, 6 extractors, diff, safe escaped Markdown suite, Pre-LLM PII Firewall |
@@ -109,7 +109,7 @@
 ```mermaid
 flowchart LR
   User["Browser User"] --> ZoneA["Zone A · App Shell (connect-src 'self')"]
-  ZoneA --> Catalog["572 Tools & 11 Lazy Workspaces"]
+  ZoneA --> Catalog["566 Tools & 11 Lazy Workspaces"]
   ZoneA --> SW["Tiered Service Worker (chroniq-tier0-v3)"]
   ZoneA --> Storage["OPFS 2 MB Chunks / Private Mode (0x00 wipe)"]
   ZoneA -->|postMessage RPC| ZoneB["Zone B · Isolated Frame (connect-src 'none')"]
@@ -131,7 +131,7 @@ chroniq/
 │   ├── data-forensics/       # HAR sanitizer, Protobuf, MsgPack/CBOR, X.509, Argon2id, Hyparquet
 │   ├── ai-shared/            # Local-only Transformers.js gate & WebGPU -> WASM fallback
 │   ├── pii-firewall/         # Reversible PII scrubber + AES-256-GCM token vault
-│   ├── bg-remove/            # Opt-in BEN2 pack gate & alpha masking
+│   ├── bg-remove/            # SDK/self-host BEN2 pack gate & alpha masking (excluded from live UI)
 │   ├── ocr/                  # Opt-in PaddleOCR / self-hosted Tesseract fallback
 │   └── transcribe/           # Opt-in Moonshine ASR gate & SRT/WebVTT editor
 ├── packages/plugin-sdk/      # QuickJS-WASM worker sandbox + opaque iframe RPC
@@ -161,8 +161,8 @@ Open `http://127.0.0.1:4179/` (auto-falls back to the next free port if busy).
 
 ```bash
 npm run typecheck      # Strict TypeScript across all 14 projects
-npm run test:unit      # Vitest unit, security, crypto, corpus & catalog suite (13 files, 58 tests)
-npm run build          # Stage WASM, generate presets, Vite build, SW & SHA-384 SRI (89 assets)
+npm run test:unit      # Vitest unit, security, crypto, corpus & catalog suite (14 files, 70 tests)
+npm run build          # Stage WASM, generate presets, Vite build, SW & SHA-384 SRI (93 assets)
 npm run build:airgap   # Produce stripped static air-gap bundle in dist-airgap/
 npm run audit:static   # Enforce 0 external URLs, 0 inline scripts, 0 blob workers, 0 unpinned deps
 npm run test:e2e       # Offline Playwright E2E asserting 0 outbound network requests
@@ -189,15 +189,14 @@ docker build -f docker/Dockerfile.airgap -t chroniq:airgap .
 docker run --rm --read-only --tmpfs /tmp -p 8080:8080 chroniq:airgap
 ```
 
-> Tier 2 AI weights (`BEN2`, `PaddleOCR`, `Moonshine`, `GLiNER`) are never auto-downloaded and can be optionally self-hosted under `/packs/` with matching SHA-256 digests.
+> **Note:** Heavy Tier 2 AI model weights (`BEN2`, `PaddleOCR`, `Moonshine`, `GLiNER`) are not shipped in the default static site and are excluded from the live catalog UI. Their SDK packages remain in `packages/engines/` for self-hosters who supply verified local model weights.
 
 ---
 
 ## Honest Boundaries
 
-Features requiring huge optional runtimes or server-side suites are clearly marked instead of faked:
-- **AI Packs (Tier 2)**: Opt-in only; require self-hosted ONNX weights in **Offline Downloads**.
-- **Office → PDF Exact Pagination**: Local text/table summary export works offline; pixel-exact MS Office layout pagination requires LibreOffice.
+Chroniq removes dead stubs rather than shipping fake outputs:
+- **Removed from Live UI**: `docx-to-pdf`, `pptx-to-pdf`, and `xlsx-to-pdf` (pixel-exact Office layout pagination requires LibreOffice), plus unbundled weight-dependent `remove-background`, `remove-image-background`, and `paddle-ocr`.
 - **Hardware Video Re-Encoding**: Probed honestly via WebCodecs (never faked with 1× `MediaRecorder` hacks); GPL `ffmpeg.wasm` builds are excluded by default.
 - **Copyleft Codecs**: GPL `libimagequant`, AGPL `mupdf.js`, and GPL `ffmpeg.wasm` are excluded from the default permissive distribution. See [docs/LICENSES.md](docs/LICENSES.md).
 

@@ -1,7 +1,7 @@
 import { Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ChroniqTool } from '../../data/catalog-full.ts';
-import { encodeCode39Bits, encodeEan13Bars, encodeQrMatrix } from '../../lib/ops/qr-barcode.ts';
+import { encodeCode39Bits, encodeEan13Bars, encodeQrMatrix, qrMatrixToSvgPath } from '../../lib/ops/qr-barcode.ts';
 import { WorkspaceFrame } from './WorkspaceFrame.tsx';
 
 interface Props {
@@ -36,7 +36,7 @@ export default function SocialQrWorkspace(props: Props) {
   const p = tool.preset;
 
   const [payload, setPayload] = useState(
-    p === 'ean13' ? '590123412345' : p === 'code39' ? 'CHRONIQ-2026' : p === 'wifi-qr' ? 'MyNetwork' : 'http://127.0.0.1:4179'
+    p === 'ean13' ? '590123412345' : p === 'code39' ? 'CHRONIQ-2026' : p === 'wifi-qr' ? 'MyNetwork' : 'Hello from Chroniq!'
   );
   const [wifiPass, setWifiPass] = useState('example-passphrase');
   const [vcardName, setVcardName] = useState('Chroniq User');
@@ -65,11 +65,9 @@ export default function SocialQrWorkspace(props: Props) {
 
   const exportQrSvg = (): void => {
     if (!qrData?.ok) return;
-    const { size, modules } = qrData.matrix;
-    const rects = modules.map((dark, idx) =>
-      dark ? `<rect x="${(idx % size) + 2}" y="${Math.floor(idx / size) + 2}" width="1" height="1"/>` : ''
-    ).join('');
-    downloadSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size + 4} ${size + 4}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><g fill="#0f172a">${rects}</g></svg>`, `${tool.slug}.svg`);
+    const { size } = qrData.matrix;
+    const pathD = qrMatrixToSvgPath(qrData.matrix, 4);
+    downloadSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size + 8} ${size + 8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#ffffff"/><path d="${pathD}" fill="#000000"/></svg>`, `${tool.slug}.svg`);
   };
 
   return (
@@ -91,24 +89,13 @@ export default function SocialQrWorkspace(props: Props) {
               <input type="text" value={payload} onChange={(e) => setPayload(e.target.value)} className="cq-well w-full rounded-lg px-3 py-2 font-mono" aria-label="QR payload" />
               {p === 'wifi-qr' && <input type="text" value={wifiPass} onChange={(e) => setWifiPass(e.target.value)} placeholder="Wi-Fi Password" className="cq-well w-full rounded-lg px-3 py-2 font-mono" />}
               {p === 'vcard-qr' && <input type="text" value={vcardName} onChange={(e) => setVcardName(e.target.value)} placeholder="Full Name" className="cq-well w-full rounded-lg px-3 py-2" />}
-              <p className="cq-text-dim">ISO/IEC 18004 Byte Mode · ECC Level M · Versions 1–6 (up to 106 UTF-8 bytes).</p>
+              <p className="cq-text-dim">ISO/IEC 18004 Byte Mode · ECC Level M · Versions 1–10 (up to 213 UTF-8 bytes) · Auto best mask.</p>
               {!qrData.ok && <div className="cq-danger-box rounded-lg p-2">{qrData.error}</div>}
             </div>
             {qrData.ok && (
-              <svg viewBox={`0 0 ${qrData.matrix.size + 4} ${qrData.matrix.size + 4}`} shapeRendering="crispEdges" className="cq-qr-svg" data-testid="qr-svg-output">
+              <svg viewBox={`0 0 ${qrData.matrix.size + 8} ${qrData.matrix.size + 8}`} shapeRendering="crispEdges" className="cq-qr-svg" data-testid="qr-svg-output">
                 <rect width="100%" height="100%" fill="#ffffff" />
-                {qrData.matrix.modules.map((dark, idx) =>
-                  dark ? (
-                    <rect
-                      key={idx}
-                      x={(idx % qrData.matrix.size) + 2}
-                      y={Math.floor(idx / qrData.matrix.size) + 2}
-                      width={1}
-                      height={1}
-                      fill="#0f172a"
-                    />
-                  ) : null
-                )}
+                <path d={qrMatrixToSvgPath(qrData.matrix, 4)} fill="#000000" />
               </svg>
             )}
           </div>

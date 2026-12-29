@@ -2,9 +2,11 @@ import { QrCode, Radio, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   buildScannableOpticalQr,
+  decodeOpticalQrFrames,
   encodeOpticalQrFrames,
   type OpticalQrFrame
 } from '../lib/optical-qr.ts';
+import { qrMatrixToSvgPath } from '../lib/ops/qr-barcode.ts';
 
 interface P2pDropDrawerProps {
   readonly open: boolean;
@@ -12,11 +14,14 @@ interface P2pDropDrawerProps {
 }
 
 export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
-  const [mode, setMode] = useState<'optical' | 'webrtc'>('optical');
+  const [mode, setMode] = useState<'plain' | 'optical' | 'webrtc'>('plain');
   const [payloadText, setPayloadText] = useState('Chroniq Air-Gap Drop Payload');
   const [frames, setFrames] = useState<readonly OpticalQrFrame[]>([]);
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [receiveInput, setReceiveInput] = useState('');
+  const [decodedText, setDecodedText] = useState<string | null>(null);
+  const [decodeError, setDecodeError] = useState<string | null>(null);
   const [signalingUrl, setSignalingUrl] = useState('');
   const [roomCode] = useState(() => {
     const buf = crypto.getRandomValues(new Uint8Array(4));
@@ -32,28 +37,45 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
   }, [open, mode, payloadText]);
 
   useEffect(() => {
-    if (!playing || frames.length <= 1) return;
+    if (!playing || mode !== 'optical' || frames.length <= 1) return;
     const id = window.setInterval(() => {
       setFrameIndex((i) => (i + 1) % frames.length);
     }, 650);
     return () => window.clearInterval(id);
-  }, [playing, frames.length]);
+  }, [playing, mode, frames.length]);
 
   const activeFrame = frames[frameIndex];
+  const qrPayload = mode === 'plain' ? payloadText : (activeFrame?.encoded ?? roomCode);
+
   const qrResult = useMemo(() => {
-    const text = activeFrame?.encoded ?? roomCode;
+    if (qrPayload.length === 0) return { qr: null, path: '', error: 'Enter text or a link to generate a QR code.' };
     try {
-      return { qr: buildScannableOpticalQr(text), error: null as string | null };
+      const qr = buildScannableOpticalQr(qrPayload);
+      return { qr, path: qrMatrixToSvgPath(qr, 4), error: null as string | null };
     } catch (err) {
-      return { qr: null, error: err instanceof Error ? err.message : String(err) };
+      return { qr: null, path: '', error: err instanceof Error ? err.message : String(err) };
     }
-  }, [activeFrame?.encoded, roomCode]);
+  }, [qrPayload]);
+
+  const handleDecodeFrames = async (): Promise<void> => {
+    setDecodeError(null);
+    setDecodedText(null);
+    const lines = receiveInput
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+    try {
+      const bytes = await decodeOpticalQrFrames(lines);
+      setDecodedText(new TextDecoder().decode(bytes));
+    } catch (err) {
+      setDecodeError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   if (!open) return null;
 
   const qrSize = qrResult.qr?.size ?? 21;
-  const quiet = 4;
-  const viewSize = qrSize + quiet * 2;
+  const viewSize = qrSize + 8;
 
   return (
     <div className="wb-backdrop fixed inset-0 z-40 flex justify-end" onClick={onClose}>
@@ -74,29 +96,40 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
           </button>
         </div>
 
-        <div className="flex gap-2">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
-            onClick={() => setMode('optical')}
-            className={`flex-1 rounded-lg px-3 py-2 text-xs font-medium ${mode === 'optical' ? 'wb-accent' : 'wb-surface-muted'}`}
+            data-testid="qr-mode-plain"
+            onClick={() => { setPlaying(false); setMode('plain'); }}
+            className={`rounded-lg px-2 py-2 text-[11px] font-medium ${mode === 'plain' ? 'wb-accent' : 'wb-surface-muted'}`}
           >
-            <QrCode className="mr-1.5 inline h-3.5 w-3.5" />
-            Scannable Optical QR
+            <QrCode className="mr-1 inline h-3.5 w-3.5" />
+            Text / Link
           </button>
           <button
             type="button"
-            onClick={() => setMode('webrtc')}
-            className={`flex-1 rounded-lg px-3 py-2 text-xs font-medium ${mode === 'webrtc' ? 'wb-accent' : 'wb-surface-muted'}`}
+            data-testid="qr-mode-optical"
+            onClick={() => setMode('optical')}
+            className={`rounded-lg px-2 py-2 text-[11px] font-medium ${mode === 'optical' ? 'wb-accent' : 'wb-surface-muted'}`}
           >
-            <Radio className="mr-1.5 inline h-3.5 w-3.5" />
-            WebRTC Transfer
+            Multi-Frame
+          </button>
+          <button
+            type="button"
+            data-testid="qr-mode-webrtc"
+            onClick={() => { setPlaying(false); setMode('webrtc'); }}
+            className={`rounded-lg px-2 py-2 text-[11px] font-medium ${mode === 'webrtc' ? 'wb-accent' : 'wb-surface-muted'}`}
+          >
+            WebRTC LAN
           </button>
         </div>
 
-        {mode === 'optical' ? (
+        {mode === 'plain' || mode === 'optical' ? (
           <div className="space-y-3 text-xs">
             <p className="wb-text-muted leading-relaxed">
-              100% air-gapped handoff: generates real scannable ISO/IEC 18004 QR frames (checksummed <code>WBQ1:</code> chunks, 48 bytes per frame) locally with zero network signaling.
+              {mode === 'plain'
+                ? 'Scan directly with any iPhone, Android, or Google Lens camera — encodes your exact text or link (ISO/IEC 18004, ECC M, up to 213 UTF-8 bytes).'
+                : 'Splits larger payloads into checksummed WBQ1: frames (48 bytes each) for air-gapped transfer. Paste scanned frames below to verify and decode.'}
             </p>
             <textarea
               rows={2}
@@ -109,27 +142,20 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
               {qrResult.qr !== null ? (
                 <svg
                   viewBox={`0 0 ${viewSize} ${viewSize}`}
-                  width="196"
-                  height="196"
+                  width="224"
+                  height="224"
                   shapeRendering="crispEdges"
                   role="img"
                   data-testid="optical-qr-svg"
-                  aria-label={`Scannable QR transfer frame ${activeFrame?.index ?? 1} of ${frames.length || 1}`}
+                  aria-label={
+                    mode === 'plain'
+                      ? 'Scannable QR code'
+                      : `Scannable QR transfer frame ${activeFrame?.index ?? 1} of ${frames.length || 1}`
+                  }
                   className="rounded-lg bg-white"
                 >
                   <rect x="0" y="0" width={viewSize} height={viewSize} fill="#ffffff" />
-                  {qrResult.qr.modules.map((filled, idx) =>
-                    filled ? (
-                      <rect
-                        key={idx}
-                        x={(idx % qrSize) + quiet}
-                        y={Math.floor(idx / qrSize) + quiet}
-                        width="1"
-                        height="1"
-                        fill="#09090b"
-                      />
-                    ) : null
-                  )}
+                  <path d={qrResult.path} fill="#000000" />
                 </svg>
               ) : (
                 <div className="wb-danger-soft rounded-lg p-3 text-center">
@@ -137,30 +163,73 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
                 </div>
               )}
               <div className="mt-2 font-mono text-[11px]">
-                Frame {activeFrame?.index ?? 1}/{frames.length || 1} · QR v{qrResult.qr?.version ?? '-'} · SHA-256:{' '}
-                {activeFrame?.checksum8 ?? '--------'}
+                {mode === 'plain'
+                  ? `QR v${qrResult.qr?.version ?? '-'} · ${new TextEncoder().encode(payloadText).byteLength} / 213 bytes`
+                  : `Frame ${activeFrame?.index ?? 1}/${frames.length || 1} · QR v${qrResult.qr?.version ?? '-'} · SHA-256: ${activeFrame?.checksum8 ?? '--------'}`}
               </div>
-              <div className="mt-2 flex gap-2">
+              {mode === 'plain' && qrResult.qr === null && (
                 <button
                   type="button"
-                  onClick={() => setPlaying((p) => !p)}
-                  className="wb-accent rounded px-3 py-1 font-medium"
+                  onClick={() => setMode('optical')}
+                  className="wb-accent mt-2 rounded px-3 py-1 font-medium"
                 >
-                  {playing ? 'Pause Stream' : 'Animate Frames'}
+                  Switch to Multi-Frame (WBQ1)
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setFrameIndex((i) => (i + 1) % Math.max(1, frames.length))}
-                  className="wb-surface rounded px-3 py-1 font-medium"
-                >
-                  Next Frame
-                </button>
-              </div>
+              )}
+              {mode === 'optical' && (
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPlaying((p) => !p)}
+                    className="wb-accent rounded px-3 py-1 font-medium"
+                  >
+                    {playing ? 'Pause Stream' : 'Animate Frames'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFrameIndex((i) => (i + 1) % Math.max(1, frames.length))}
+                    className="wb-surface rounded px-3 py-1 font-medium"
+                  >
+                    Next Frame
+                  </button>
+                </div>
+              )}
             </div>
-            {activeFrame !== undefined && (
-              <code className="wb-surface-muted block break-all rounded-lg p-2 text-[10px]">
-                {activeFrame.encoded}
-              </code>
+
+            {mode === 'optical' && (
+              <>
+                {activeFrame !== undefined && (
+                  <code className="wb-surface-muted block break-all rounded-lg p-2 text-[10px]">
+                    {activeFrame.encoded}
+                  </code>
+                )}
+                <div className="wb-surface-muted space-y-2 rounded-xl p-3">
+                  <div className="font-semibold">Receive / Decode WBQ1 Frames</div>
+                  <textarea
+                    rows={2}
+                    value={receiveInput}
+                    onChange={(e) => setReceiveInput(e.target.value)}
+                    placeholder="Paste scanned WBQ1:... frames (one per line)"
+                    aria-label="Paste scanned WBQ1 frames"
+                    className="wb-surface w-full rounded-lg p-2 font-mono text-[10px] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleDecodeFrames()}
+                    className="wb-accent rounded px-3 py-1 font-medium"
+                  >
+                    Verify &amp; Decode
+                  </button>
+                  {decodedText !== null && (
+                    <div className="wb-local-pill rounded-lg p-2 font-mono text-[11px] break-words">
+                      {decodedText}
+                    </div>
+                  )}
+                  {decodeError !== null && (
+                    <div className="wb-danger-soft rounded-lg p-2">{decodeError}</div>
+                  )}
+                </div>
+              </>
             )}
           </div>
         ) : (

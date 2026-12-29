@@ -95,9 +95,10 @@ test('Chroniq offline E2E renders dark/light UI, searches 572 tools, runs QR/JSO
   await page.getByTestId('run-pii-rehydrate').click();
   await expect(page.getByTestId('pii-rehydrated-output')).toContainText('alex.rivera@acme-demo.test');
 
-  // P2P Drop & Scannable Air-Gap QR drawer
+  // P2P Drop & Scannable Air-Gap QR drawer (Plain Text + Multi-Frame WBQ1)
   await page.getByTestId('p2p-button').click();
   await expect(page.getByTestId('optical-qr-svg')).toBeVisible();
+  await page.getByTestId('qr-mode-optical').click();
   await expect(page.getByText(/WBQ1:1\//)).toBeVisible();
   await page.getByLabel('Close P2P drop drawer').click();
 

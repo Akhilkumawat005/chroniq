@@ -67,7 +67,7 @@
 | Capability | Typical Online Tool Sites | Chroniq |
 | :--- | :--- | :--- |
 | **File privacy** | Uploads files or relies on unverified promises | Processing frame locked to `connect-src 'none'` with a live **Run Privacy Test** probe |
-| **Architecture** | Hundreds of thin, main-thread wrappers & CDNs | **572 tools** projected from shared, worker-isolated engines into **11 lazy workspaces** (`452 kB` / `138 kB` gzip initial JS) |
+| **Architecture** | Hundreds of thin, main-thread wrappers & CDNs | **572 tools** projected from shared, worker-isolated engines into **11 lazy workspaces** (`457 kB` / `140 kB` gzip initial JS) |
 | **Codecs & crypto** | `canvas.toBlob()`, RC4 PDF lock, fake hashes | MozJPEG, OxiPNG, WebP Sharp YUV, lazy AVIF, PDF 2.0 AES-256 (`V=5/R=6`), PKCS#7 signing, OWASP Argon2id + AES-256-GCM |
 | **Safety guards** | Silent file bloat or ZIP-bomb crashes | Monotonic **no-bloat guard** + **250 MB ZIP-bomb RAM guard** on every archive/OOXML parser |
 | **Offline & handoff** | Breaks without internet, cloud-only sharing | `chroniq-tier0-v3` Service Worker, opt-in AI packs (`0` auto-download), **real scannable ISO/IEC 18004 QR frames** (`WBQ1:`) |

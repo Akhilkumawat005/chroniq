@@ -67,7 +67,11 @@ export default function PdfStudioWorkspace(props: Props) {
   const [stampText, setStampText] = useState(p === 'bates' ? 'CASE' : p === 'date-stamp' ? new Date().toISOString().slice(0, 10) : 'CONFIDENTIAL');
   const [paperSize, setPaperSize] = useState<'A4' | 'Letter' | 'Legal'>('A4');
   const [password, setPassword] = useState('');
-  const [plainInput, setPlainInput] = useState('# Chroniq Document\n\nGenerated 100% locally in your browser without server uploads.');
+  const [plainInput, setPlainInput] = useState(
+    tool.slug === 'html-to-pdf'
+      ? '<h1>Chroniq Report</h1>\n<p>Rendered cleanly offline via safe DOMParser with zero external URL requests.</p>\n<ul><li>Styled headings</li><li>Bullet lists</li><li>Multi-page pagination</li></ul>'
+      : '# Chroniq Document\n\nGenerated 100% locally in your browser without server uploads.\n\n## Highlights\n- Styled headings\n- Multi-page pagination'
+  );
   const [report, setReport] = useState('');
   const [compareRows, setCompareRows] = useState<DiffRow[]>([]);
   const [status, setStatus] = useState(p === 'merge' ? 'Drop PDFs to merge' : p === 'compare' ? 'Select 2 PDFs to compare' : `Ready for ${tool.name}`);
@@ -99,16 +103,74 @@ export default function PdfStudioWorkspace(props: Props) {
       if (p === 'text-to-pdf') {
         const doc = await PDFDocument.create();
         const font = await doc.embedFont(StandardFonts.Helvetica);
-        const page = doc.addPage(PageSizes.A4);
-        const lines = plainInput.split(/\r?\n/);
-        let y = 790;
-        for (const line of lines.slice(0, 48)) {
-          page.drawText(line.slice(0, 95).replace(/[^\x20-\x7E]/g, ' '), { x: 48, y, size: 11, font, color: rgb(0.08, 0.1, 0.18) });
-          y -= 16;
+        const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+        const [pageW, pageH] = PageSizes.A4;
+        const margin = 48;
+        const maxWidth = pageW - margin * 2;
+        let page = doc.addPage([pageW, pageH]);
+        let y = pageH - margin;
+
+        const cleanLine = (s: string): string => s
+          .replace(/[\u2018\u2019]/g, "'")
+          .replace(/[\u201C\u201D]/g, '"')
+          .replace(/[\u2013\u2014]/g, '-')
+          .replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
+
+        const drawBlock = (text: string, size: number, useBold: boolean, gapAfter = 6): void => {
+          const f = useBold ? bold : font;
+          const words = cleanLine(text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+          const lines: string[] = [];
+          let cur = '';
+          for (const w of words) {
+            const cand = cur ? `${cur} ${w}` : w;
+            if (f.widthOfTextAtSize(cand, size) <= maxWidth) cur = cand;
+            else { if (cur) lines.push(cur); cur = w; }
+          }
+          if (cur) lines.push(cur);
+          if (lines.length === 0) { y -= size * 0.8; return; }
+          const lh = size * 1.4;
+          for (const ln of lines) {
+            if (y - lh < margin) {
+              page = doc.addPage([pageW, pageH]);
+              y = pageH - margin;
+            }
+            page.drawText(ln, { x: margin, y: y - size, size, font: f, color: rgb(0.08, 0.1, 0.18) });
+            y -= lh;
+          }
+          y -= gapAfter;
+        };
+
+        if (tool.slug === 'html-to-pdf') {
+          const parsed = new DOMParser().parseFromString(plainInput, 'text/html');
+          const nodes = parsed.body.querySelectorAll('h1, h2, h3, p, li, blockquote, pre');
+          if (nodes.length === 0) {
+            for (const line of (parsed.body.textContent ?? '').split(/\r?\n/)) drawBlock(line, 11, false, 3);
+          } else {
+            nodes.forEach((el) => {
+              const tag = el.tagName.toLowerCase();
+              const txt = el.textContent ?? '';
+              if (tag === 'h1') drawBlock(txt, 19, true, 8);
+              else if (tag === 'h2') drawBlock(txt, 15, true, 6);
+              else if (tag === 'h3') drawBlock(txt, 13, true, 5);
+              else if (tag === 'li') drawBlock(`* ${txt}`, 11, false, 3);
+              else drawBlock(txt, 11, false, 5);
+            });
+          }
+        } else if (tool.slug === 'markdown-to-pdf') {
+          for (const raw of plainInput.split(/\r?\n/)) {
+            if (raw.startsWith('### ')) drawBlock(raw.slice(4), 13, true, 5);
+            else if (raw.startsWith('## ')) drawBlock(raw.slice(3), 15, true, 6);
+            else if (raw.startsWith('# ')) drawBlock(raw.slice(2), 19, true, 8);
+            else if (raw.startsWith('- ') || raw.startsWith('* ')) drawBlock(`* ${raw.slice(2)}`, 11, false, 3);
+            else drawBlock(raw, 11, false, 4);
+          }
+        } else {
+          for (const raw of plainInput.split(/\r?\n/)) drawBlock(raw, 11, false, 3);
         }
+
         const out = await doc.save({ useObjectStreams: true });
         downloadBytes(out, `${tool.slug}.pdf`);
-        setStatus(`Exported ${formatBytes(out.byteLength)} PDF locally`);
+        setStatus(`Exported ${doc.getPageCount()}-page PDF (${formatBytes(out.byteLength)}) locally`);
         return;
       }
 

@@ -1,16 +1,30 @@
 <div align="center">
-  <img src="apps/web/public/icon.svg" alt="Chroniq Logo" width="76" height="76" />
+  <img src="apps/web/public/icon.svg" alt="Chroniq Logo" width="84" height="84" />
   <h1>Chroniq</h1>
   <p><strong>Work with files privately.</strong></p>
   <p>
-    A local-first, zero-upload browser workstation packing <strong>572 real utilities</strong> across 12 families — powered by hardened Web Workers, strict Content Security Policy isolation, WebAssembly codecs, and opt-in on-device AI.
+    A local-first, zero-upload browser workstation with <strong>572 real utilities</strong> across 12 families.<br />
+    Powered by hardened Web Workers, WebAssembly codecs, strict CSP isolation, and opt-in on-device AI.
   </p>
 
   <p>
-    <a href="https://akhilkumawat005.github.io/chroniq/"><strong>Live Demo →</strong></a>
-    &nbsp;·&nbsp;
-    <a href="https://github.com/Akhilkumawat005/chroniq/actions/workflows/release.yml"><img alt="CI" src="https://github.com/Akhilkumawat005/chroniq/actions/workflows/release.yml/badge.svg" /></a>
-    <a href="https://github.com/Akhilkumawat005/chroniq/actions/workflows/pages.yml"><img alt="GitHub Pages" src="https://github.com/Akhilkumawat005/chroniq/actions/workflows/pages.yml/badge.svg" /></a>
+    <a href="https://akhilkumawat005.github.io/chroniq/">
+      <img alt="Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Chroniq-2563eb?style=for-the-badge&logo=githubpages&logoColor=white" />
+    </a>
+    &nbsp;
+    <a href="#572-tools-across-12-families">
+      <img alt="Browse Tools" src="https://img.shields.io/badge/Explore-572_Tools-18181b?style=for-the-badge" />
+    </a>
+    &nbsp;
+    <a href="#quick-start">
+      <img alt="Quick Start" src="https://img.shields.io/badge/Run-Locally-18181b?style=for-the-badge" />
+    </a>
+  </p>
+
+  <p>
+    <a href="https://github.com/Akhilkumawat005/chroniq/actions/workflows/release.yml"><img alt="Release & Supply-Chain Verification" src="https://github.com/Akhilkumawat005/chroniq/actions/workflows/release.yml/badge.svg" /></a>
+    &nbsp;
+    <a href="https://github.com/Akhilkumawat005/chroniq/actions/workflows/pages.yml"><img alt="Deploy Chroniq to GitHub Pages" src="https://github.com/Akhilkumawat005/chroniq/actions/workflows/pages.yml/badge.svg" /></a>
   </p>
 
   <p>
@@ -26,33 +40,48 @@
 
 ## Preview
 
-| Dark Mode (Overview) | Light Mode (Overview) |
-| :---: | :---: |
-| ![Chroniq Overview Dark](docs/screenshots/overview-dark.png) | ![Chroniq Overview Light](docs/screenshots/overview-light.png) |
+<p align="center">
+  <img src="docs/screenshots/overview-dark.png" alt="Chroniq Overview — Dark Mode" width="100%" />
+</p>
 
-| All 572 Tools Directory | Live Privacy Verification Drawer |
+| Light Mode (Overview) | All 572 Tools Directory |
 | :---: | :---: |
-| ![Chroniq Catalog](docs/screenshots/catalog.png) | ![Chroniq Verify Privacy](docs/screenshots/verify-privacy.png) |
+| ![Chroniq Overview Light](docs/screenshots/overview-light.png) | ![Chroniq Catalog](docs/screenshots/catalog.png) |
 
-| Studio Frame (JSON Formatter & Validator) |
-| :---: |
-| ![Chroniq JSON Studio](docs/screenshots/json-studio.png) |
+| Live Privacy Verification | Send to Phone (Scannable QR) |
+| :---: | :---: |
+| ![Chroniq Verify Privacy](docs/screenshots/verify-privacy.png) | ![Chroniq Send to Phone Scannable QR](docs/screenshots/send-to-phone-qr.png) |
+
+<details>
+  <summary>More screenshots (Studio Frame — JSON Formatter &amp; Validator)</summary>
+  <br />
+  <p align="center">
+    <img src="docs/screenshots/json-studio.png" alt="Chroniq JSON Studio" width="90%" />
+  </p>
+</details>
 
 ---
 
 ## Why Chroniq?
 
-Most browser tool websites scatter hundreds of thin, duplicated wrappers executing on the main thread with third-party CDNs, weak crypto shims, and unverified upload claims.
+| Capability | Typical Online Tool Sites | Chroniq |
+| :--- | :--- | :--- |
+| **File privacy** | Uploads files or relies on unverified promises | Processing frame locked to `connect-src 'none'` with a live **Run Privacy Test** probe |
+| **Architecture** | Hundreds of thin, main-thread wrappers & CDNs | **572 tools** projected from shared, worker-isolated engines into **11 lazy workspaces** (`452 kB` / `138 kB` gzip initial JS) |
+| **Codecs & crypto** | `canvas.toBlob()`, RC4 PDF lock, fake hashes | MozJPEG, OxiPNG, WebP Sharp YUV, lazy AVIF, PDF 2.0 AES-256 (`V=5/R=6`), PKCS#7 signing, OWASP Argon2id + AES-256-GCM |
+| **Safety guards** | Silent file bloat or ZIP-bomb crashes | Monotonic **no-bloat guard** + **250 MB ZIP-bomb RAM guard** on every archive/OOXML parser |
+| **Offline & handoff** | Breaks without internet, cloud-only sharing | `chroniq-tier0-v3` Service Worker, opt-in AI packs (`0` auto-download), **real scannable ISO/IEC 18004 QR frames** (`WBQ1:`) |
+| **Large files & memory** | Crashes tabs or leaves files cached | 2 MB **OPFS** chunked streaming + **Private Mode** (zero disk writes, `0x00` buffer wipe) |
+| **Supply chain** | Floating `^`/`~` deps & external scripts | Exact-pinned deps, 40-char SHA-pinned Actions, 89 SHA-384 SRI assets, CycloneDX SBOM & Sigstore SLSA v1.1 provenance |
 
-Chroniq is built around a **different architecture**:
+---
 
-- **572 Utilities, Shared Hardened Engines** — projected from worker-isolated core engines into 11 lazy-loaded studio workspaces (`446 kB` / `136 kB` gzip initial JS).
-- **Verifiable Zero-Upload Privacy** — processing runs inside an isolated Zone B frame enforcing `connect-src 'none'`. Click **Privacy → Run Privacy Test** to watch your browser block a simulated upload live.
-- **No Weak Shims or Legacy Crypto** — real WASM image codecs (MozJPEG, OxiPNG, WebP Sharp YUV, lazy AVIF), PDF 2.0 AES-256 (`V=5/R=6`, never RC4), incremental PKCS#7 signing, OWASP Argon2id + AES-256-GCM, and pure TypeScript ISO/IEC 18004 QR codes.
-- **Mandatory Output Guards** — monotonic **no-bloat guard** on every compressor and **250 MB ZIP-bomb RAM guard** on every archive/OOXML parser.
-- **Dual-Mode Storage** — streams large files in 2 MB OPFS chunks with automatic cleanup, or lock **Private Mode** to refuse all disk/storage writes and zeroize sensitive RAM buffers (`0x00`).
-- **Tiered Offline Architecture** — instant core shell (`chroniq-tier0-v3` Service Worker), lazy WASM codecs on demand, and explicit opt-in gates for every Tier 2 AI model pack (`0` auto-downloaded AI bytes).
-- **Supply-Chain Verified** — exact-pinned npm versions (zero `^`, `~`, or `"latest"`), zero inline `<script>` / `style=`, zero `blob:` workers, 40-char SHA-pinned GitHub Actions, SHA-384 SRI manifest, CycloneDX SBOM, and Sigstore SLSA v1.1 provenance.
+## Key Capabilities
+
+- **572 Tools, 36 Quick Presets** — chain tools inside the visual **Workflows** builder with `#recipe=` URL-fragment sharing (no server needed) and Web-CLI JSON export.
+- **Scannable Air-Gap Phone Drop** — click **Send** to turn payloads into checksummed, animated **ISO/IEC 18004 QR codes** (ECC Level M, zero signaling) or configure your own LAN WebRTC endpoint.
+- **Zero Auto-Downloaded AI** — Tier 2 ONNX/WebGPU packs (Pre-LLM PII Firewall, BEN2 Background Removal, PaddleOCR/Tesseract fallback, Moonshine SRT/VTT) stay strictly behind explicit opt-in gates in **Offline Downloads**.
+- **Built-In Companion Tooling** — QuickJS-WASM sandboxed **Plugin SDK** (`allowFetch: false`, `allowFs: false`, opaque iframe RPC) and a local **`chroniq-mcp`** stdio server (`OFFLINE=true` fail-closed).
 
 ---
 
@@ -82,13 +111,14 @@ flowchart LR
   User["Browser User"] --> ZoneA["Zone A · App Shell (connect-src 'self')"]
   ZoneA --> Catalog["572 Tools & 11 Lazy Workspaces"]
   ZoneA --> SW["Tiered Service Worker (chroniq-tier0-v3)"]
-  ZoneA --> Storage["OPFS 2 MB Chunks / Volatile RAM (0x00 wipe)"]
+  ZoneA --> Storage["OPFS 2 MB Chunks / Private Mode (0x00 wipe)"]
   ZoneA -->|postMessage RPC| ZoneB["Zone B · Isolated Frame (connect-src 'none')"]
   ZoneB --> Workers["Dedicated Web Workers (WASM / Crypto / PDF / Forensics / PII)"]
   Workers --> Output["Monotonic No-Bloat & 250 MB Guard Output"]
 ```
 
-### Monorepo Layout
+<details>
+  <summary><strong>Monorepo Layout</strong></summary>
 
 ```text
 chroniq/
@@ -111,6 +141,8 @@ chroniq/
 └── tests/                    # Vitest unit/corpus suite + offline Playwright E2E
 ```
 
+</details>
+
 ---
 
 ## Quick Start
@@ -123,14 +155,14 @@ npm run build
 npm run preview
 ```
 
-Then open `http://127.0.0.1:4179/`.
+Open `http://127.0.0.1:4179/` (auto-falls back to the next free port if busy).
 
-### Full Verification Suite
+### Verification Suite
 
 ```bash
 npm run typecheck      # Strict TypeScript across all 14 projects
-npm run test:unit      # Vitest unit, security, crypto, corpus & catalog suite
-npm run build          # Stage WASM, generate presets, Vite build, SW & SHA-384 SRI
+npm run test:unit      # Vitest unit, security, crypto, corpus & catalog suite (13 files, 58 tests)
+npm run build          # Stage WASM, generate presets, Vite build, SW & SHA-384 SRI (89 assets)
 npm run build:airgap   # Produce stripped static air-gap bundle in dist-airgap/
 npm run audit:static   # Enforce 0 external URLs, 0 inline scripts, 0 blob workers, 0 unpinned deps
 npm run test:e2e       # Offline Playwright E2E asserting 0 outbound network requests
@@ -138,56 +170,49 @@ npm run test:e2e       # Offline Playwright E2E asserting 0 outbound network req
 
 ---
 
-## Free Live Deployment (GitHub Pages)
+## Deployment
 
-Live site: **https://akhilkumawat005.github.io/chroniq/**
+### GitHub Pages ($0)
 
-Chroniq is 100% static (no backend server, database, or API keys) and deploys directly to **GitHub Pages** at **$0**:
+Live deployment: **https://akhilkumawat005.github.io/chroniq/**
 
-1. Ensure the GitHub repository is **Public**.
-2. Go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
-3. Push to `main` — [pages.yml](.github/workflows/pages.yml) automatically detects the repo base path, adds `404.html` + `.nojekyll`, runs `audit:static`, and deploys.
+1. Keep the repository **Public**.
+2. In **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**.
+3. Push to `main` — [pages.yml](.github/workflows/pages.yml) computes the repo base path, adds `404.html` + `.nojekyll`, runs `audit:static`, and deploys automatically.
 
----
+### Air-Gap Docker (Self-Hosted)
 
-## Air-Gap Docker Deployment
-
-Build a stripped, non-root (`UID 101`), read-only static container with strict two-zone CSP headers:
+Non-root (`UID 101`), read-only static container with strict two-zone CSP headers:
 
 ```bash
 docker build -f docker/Dockerfile.airgap -t chroniq:airgap .
 docker run --rm --read-only --tmpfs /tmp -p 8080:8080 chroniq:airgap
 ```
 
-> **Note:** Tier 2 AI model weights (`BEN2`, `PaddleOCR`, `Moonshine`, `GLiNER`) are never auto-downloaded and can be optionally self-hosted under `/packs/` with matching SHA-256 checksums.
-
----
-
-## Companion Packages
-
-- **Plugin Sandbox (`packages/plugin-sdk`)**: Run untrusted extensions inside QuickJS-WASM (`allowFetch: false`, `allowFs: false`, `globalThis.fetch` undefined lock, timeout, 3-crash/5-min circuit breaker) + `<iframe sandbox="allow-scripts">` UI RPC.
-- **Local MCP CLI (`packages/mcp-cli`)**: Expose offline engines (`chroniq-mcp`) over stdio with lazy tool loading and an `OFFLINE=true` fail-closed switch.
+> Tier 2 AI weights (`BEN2`, `PaddleOCR`, `Moonshine`, `GLiNER`) are never auto-downloaded and can be optionally self-hosted under `/packs/` with matching SHA-256 digests.
 
 ---
 
 ## Honest Boundaries
 
-Features requiring massive optional runtimes or server-side suites are explicitly labeled rather than faked with weak shims:
-- **AI Packs (Tier 2)**: Opt-in only; require self-hosted ONNX weights in Offline Downloads.
+Features requiring huge optional runtimes or server-side suites are clearly marked instead of faked:
+- **AI Packs (Tier 2)**: Opt-in only; require self-hosted ONNX weights in **Offline Downloads**.
 - **Office → PDF Exact Pagination**: Local text/table summary export works offline; pixel-exact MS Office layout pagination requires LibreOffice.
-- **Hardware Video Re-Encoding**: Probed honestly via WebCodecs (never faked with 1× `MediaRecorder` hacks); `ffmpeg.wasm` GPL builds are excluded by default.
+- **Hardware Video Re-Encoding**: Probed honestly via WebCodecs (never faked with 1× `MediaRecorder` hacks); GPL `ffmpeg.wasm` builds are excluded by default.
 - **Copyleft Codecs**: GPL `libimagequant`, AGPL `mupdf.js`, and GPL `ffmpeg.wasm` are excluded from the default permissive distribution. See [docs/LICENSES.md](docs/LICENSES.md).
 
 ---
 
 ## Documentation
 
-- [Architecture & Security Model](docs/architecture.md)
-- [Product Requirements (PRD)](docs/PRD.md)
-- [Dependency License Matrix](docs/LICENSES.md)
-- [Release Readiness Checklist](docs/release-checklist.md)
-- [Security Policy](SECURITY.md)
-- [Contributing Guide](CONTRIBUTING.md)
+| Doc | Description |
+| :--- | :--- |
+| [docs/architecture.md](docs/architecture.md) | Two-zone CSP, OPFS streaming, worker RPC & browser matrix |
+| [docs/PRD.md](docs/PRD.md) | Product goals, constraints & user workflows |
+| [docs/LICENSES.md](docs/LICENSES.md) | Dependency license & copyleft audit matrix |
+| [docs/release-checklist.md](docs/release-checklist.md) | Verified CI runs, pinned Action SHAs & release notes |
+| [SECURITY.md](SECURITY.md) | Security policy & vulnerability reporting |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Local development & contribution rules |
 
 ## License
 

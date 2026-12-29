@@ -91,6 +91,15 @@ export default function TextWorkspace(props: Props) {
       ] as const;
       return limits.map(([name, lim]) => `${name}: ${input.length}/${lim} (${lim - input.length >= 0 ? `${lim - input.length} left` : `${input.length - lim} over`})`).join('\n');
     }
+    if (p === 'caption') {
+      const tags = extractTokens(input, 'hashtags').map((h) => h.toLowerCase());
+      const body = input
+        .replace(/#[a-zA-Z0-9_]+/g, '')
+        .replace(/[ \t]+$/gm, '')
+        .replace(/\r?\n{3,}/g, '\n\n')
+        .trim();
+      return tags.length > 0 ? `${body}\n\n${tags.join(' ')}` : body;
+    }
     if (p === 'hashtags') return extractTokens(input, 'hashtags').map((h) => h.toLowerCase()).join(' ') || 'No #hashtags detected.';
     if (p === 'thread') {
       const words = input.trim().split(/\s+/).filter(Boolean);

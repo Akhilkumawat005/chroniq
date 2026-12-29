@@ -158,6 +158,7 @@ export function cleanLines(input: string, op: LineCleanOp): string {
         .replace(/(^|[\s(\[])'/g, '$1\u2018')
         .replace(/'/g, '\u2019');
     case 'strip-html': return input.replace(/<[^>]*>/g, '');
+    default: return input;
   }
 }
 

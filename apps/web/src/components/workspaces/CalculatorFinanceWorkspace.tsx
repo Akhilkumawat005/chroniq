@@ -49,8 +49,12 @@ export default function CalculatorFinanceWorkspace(props: Props) {
   const [seconds, setSeconds] = useState(p === 'pomodoro' ? 1500 : p === 'timer' ? 300 : 0);
   const [running, setRunning] = useState(false);
 
-  // Unit converter
-  const initialUnitFamily: UnitFamily = p.startsWith('unit-') ? (p.slice(5) as UnitFamily) : 'storage';
+  // Unit converter (exclude 'unit-price', which is a price-per-unit calculator)
+  const isUnitConverter = p.startsWith('unit-') && p !== 'unit-price';
+  const initialUnitFamily: UnitFamily =
+    isUnitConverter && (p.slice(5) === 'temperature' || p.slice(5) in UNIT_FACTORS)
+      ? (p.slice(5) as UnitFamily)
+      : 'storage';
   const [unitFamily, setUnitFamily] = useState<UnitFamily>(initialUnitFamily);
   const unitOptions = unitFamily === 'temperature' ? ['C', 'F', 'K'] : Object.keys(UNIT_FACTORS[unitFamily]);
   const [uFrom, setUFrom] = useState(unitOptions[0] ?? 'B');
@@ -109,7 +113,7 @@ export default function CalculatorFinanceWorkspace(props: Props) {
         if (!Number.isFinite(n)) return 'Enter valid integer';
         return `DEC: ${n}\nHEX: 0x${n.toString(16).toUpperCase()}\nOCT: 0o${n.toString(8)}\nBIN: 0b${n.toString(2)}`;
       }
-      if (p.startsWith('unit-')) {
+      if (isUnitConverter) {
         return `${uVal} ${uFrom} = ${convertUnit(unitFamily, uVal, uFrom, uTo).toFixed(6)} ${uTo}`;
       }
       if (p === 'date-diff') {
@@ -256,7 +260,7 @@ export default function CalculatorFinanceWorkspace(props: Props) {
             {p === 'base' && (
               <input type="text" value={baseIn} onChange={(e) => setBaseIn(e.target.value)} className="cq-well w-48 rounded-lg px-3 py-2 font-mono" aria-label="Decimal integer" />
             )}
-            {p.startsWith('unit-') && (
+            {isUnitConverter && (
               <div className="flex flex-wrap items-center gap-2">
                 <select value={unitFamily} onChange={(e) => {
                   const fam = e.target.value as UnitFamily;
@@ -283,7 +287,7 @@ export default function CalculatorFinanceWorkspace(props: Props) {
             {p === 'timestamp' && (
               <input type="number" value={epochSec} onChange={(e) => setEpochSec(Number(e.target.value))} className="cq-well w-48 rounded-lg px-3 py-2 font-mono" />
             )}
-            {!['sci', 'base', 'date-diff', 'working-days', 'add-days', 'age', 'week', 'timestamp', 'timezone'].includes(p) && !p.startsWith('unit-') && (
+            {!['sci', 'base', 'date-diff', 'working-days', 'add-days', 'age', 'week', 'timestamp', 'timezone'].includes(p) && !isUnitConverter && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">Input A</span><input type="number" step="any" value={a} onChange={(e) => setA(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
                 <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">Input B</span><input type="number" step="any" value={b} onChange={(e) => setB(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>

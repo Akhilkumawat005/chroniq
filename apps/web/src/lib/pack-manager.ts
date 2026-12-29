@@ -31,7 +31,8 @@ export function formatBytes(bytes: number): string {
 }
 
 export async function loadPackCatalog(): Promise<PackCatalog> {
-  const res = await fetch('/packs/catalog.json', { cache: 'no-cache' });
+  const base = import.meta.env.BASE_URL || '/';
+  const res = await fetch(`${base}packs/catalog.json`, { cache: 'no-cache' });
   if (!res.ok) {
     throw new Error(`Failed to load local pack catalog (${res.status})`);
   }

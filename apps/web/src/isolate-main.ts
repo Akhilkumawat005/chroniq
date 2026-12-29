@@ -75,7 +75,7 @@ window.addEventListener('message', (event: MessageEvent<InboundMessage>) => {
       document.addEventListener('securitypolicyviolation', onViolation, { once: true });
 
       try {
-        const res = await fetch('/__isolation_probe__', { cache: 'no-store' });
+        const res = await fetch('./__isolation_probe__', { cache: 'no-store' });
         fetchErrorMessage = `Unexpected HTTP response status ${res.status}`;
       } catch (err) {
         fetchErrorMessage = err instanceof Error ? err.message : String(err);

@@ -54,6 +54,18 @@ const MediaAudioWorkspace = lazy(() => import('./components/workspaces/MediaAudi
 const SocialQrWorkspace = lazy(() => import('./components/workspaces/SocialQrWorkspace.tsx'));
 
 const FAV_STORAGE_KEY = 'chroniq_favorites_v2';
+const APP_BASE = import.meta.env.BASE_URL || '/';
+
+function buildAppPath(slug = ''): string {
+  const clean = slug.replace(/^\/+|\/+$/g, '');
+  return clean.length > 0 ? `${APP_BASE}${clean}` : APP_BASE;
+}
+
+function readCurrentSlug(): string {
+  const raw = window.location.pathname;
+  const rel = raw.startsWith(APP_BASE) ? raw.slice(APP_BASE.length) : raw;
+  return rel.replace(/^\/+|\/+$/g, '');
+}
 
 function createSyntheticSamplePng(): File {
   const pngBytes = new Uint8Array([
@@ -149,7 +161,7 @@ export function App() {
   const openTool = useCallback((tool: ChroniqTool): void => {
     setActiveCategory(tool.category);
     setActiveToolId(tool.id);
-    window.history.replaceState(null, '', `/${tool.slug}`);
+    window.history.replaceState(null, '', buildAppPath(tool.slug));
     window.scrollTo({ top: 0, behavior: 'auto' });
 
     if (tool.workspace === 'pipeline') setActiveTab('pipeline');
@@ -172,7 +184,7 @@ export function App() {
     void storageRef.current?.metadata.listHistory().then(setHistory).catch(() => {});
     void storageRef.current?.sweepStaleSessions().catch(() => {});
 
-    const slug = window.location.pathname.replace(/^\/+|\/+$/g, '');
+    const slug = readCurrentSlug();
     const matched = TOOL_BY_SLUG[slug];
     if (matched !== undefined) openTool(matched);
 
@@ -322,7 +334,7 @@ export function App() {
   const handleLaunchPreset = (preset: PresetRouteEntry): void => {
     const matchedTool = TOOL_BY_SLUG[preset.slug];
     if (matchedTool !== undefined) { openTool(matchedTool); return; }
-    window.history.replaceState(null, '', `/${preset.slug}`);
+    window.history.replaceState(null, '', buildAppPath(preset.slug));
     if (preset.status === 'phase3') { setActiveTab('ai'); return; }
     if (preset.recipeNode === 'forensics.har.sanitize') setStudioTab('har');
     else if (preset.recipeNode === 'forensics.image.scrub') setStudioTab('image-scrub');
@@ -364,7 +376,7 @@ export function App() {
         isolationResult={isolationResult}
         onSelectTab={(tab) => {
           setActiveTab(tab);
-          if (tab === 'home') { setActiveCategory(null); setActiveToolId(null); window.history.replaceState(null, '', '/'); }
+          if (tab === 'home') { setActiveCategory(null); setActiveToolId(null); window.history.replaceState(null, '', buildAppPath()); }
           if (tab === 'catalog') setActiveCategory(null);
         }}
         onOpenSearch={() => setCommandOpen(true)}
@@ -533,7 +545,7 @@ export function App() {
       />
 
       {/* Zone B: Isolated Processing Frame enforcing connect-src 'none' */}
-      <iframe ref={isolateFrameRef} src="/isolate.html" title="Isolated Processing Zone" className="wb-isolate-frame" />
+      <iframe ref={isolateFrameRef} src={`${APP_BASE}isolate.html`} title="Isolated Processing Zone" className="wb-isolate-frame" />
 
       <DropOverlay onFilesSelected={(f) => void ingestFiles(f)} />
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} commands={commands} />

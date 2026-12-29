@@ -1,9 +1,17 @@
 /// <reference lib="webworker" />
 
-const TIER0_CACHE = 'chroniq-tier0-v2';
-const TIER0_URLS = ['/', '/index.html', '/isolate.html', '/manifest.webmanifest', '/icon.svg', '/packs/catalog.json'];
-
+const TIER0_CACHE = 'chroniq-tier0-v3';
 const sw = self as unknown as ServiceWorkerGlobalScope;
+const BASE_PATH = new URL('.', sw.location.href).pathname;
+const ASSET_PREFIX = `${BASE_PATH}assets/`;
+const TIER0_URLS = [
+  BASE_PATH,
+  `${BASE_PATH}index.html`,
+  `${BASE_PATH}isolate.html`,
+  `${BASE_PATH}manifest.webmanifest`,
+  `${BASE_PATH}icon.svg`,
+  `${BASE_PATH}packs/catalog.json`
+];
 
 sw.addEventListener('install', (rawEvent) => {
   const event = rawEvent as ExtendableEvent & {
@@ -20,18 +28,16 @@ sw.addEventListener('install', (rawEvent) => {
         // Ignore individual offline misses during dev/preview reloads.
       });
 
-      // Chrome 123+ / Edge 123+ / Safari 27+ Service Worker Static Routing API.
-      // Bypasses SW startup latency for Tier 0 shell assets; Firefox uses fetch handler below.
       if (typeof event.addRoutes === 'function') {
         try {
           await event.addRoutes([
             {
-              condition: { urlPattern: '/assets/*', requestMethod: 'get' },
+              condition: { urlPattern: `${ASSET_PREFIX}*`, requestMethod: 'get' },
               source: 'cache'
             }
           ]);
         } catch {
-          // Graceful fallback to standard fetch handler if browser rejects route syntax.
+          // Graceful fallback to standard fetch handler.
         }
       }
 
@@ -54,22 +60,20 @@ sw.addEventListener('activate', (event) => {
   );
 });
 
-// Standard fetch handler fallback (Firefox and older browsers).
-// Strictly same-origin only; NEVER fetches external URLs or Tier 2 packs automatically.
 sw.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== sw.location.origin) return;
-  if (url.pathname === '/__isolation_probe__') return;
+  if (url.pathname.endsWith('/__isolation_probe__')) return;
 
   const isNetworkFirst =
     req.mode === 'navigate' ||
-    url.pathname === '/' ||
-    url.pathname === '/index.html' ||
-    url.pathname === '/isolate.html' ||
-    url.pathname === '/icon.svg' ||
-    url.pathname === '/manifest.webmanifest';
+    url.pathname === BASE_PATH ||
+    url.pathname === `${BASE_PATH}index.html` ||
+    url.pathname === `${BASE_PATH}isolate.html` ||
+    url.pathname === `${BASE_PATH}icon.svg` ||
+    url.pathname === `${BASE_PATH}manifest.webmanifest`;
 
   event.respondWith(
     (async () => {
@@ -82,25 +86,26 @@ sw.addEventListener('fetch', (event) => {
           }
           return fresh;
         } catch {
-          const fallback = (await caches.match(req)) ?? (req.mode === 'navigate' ? await caches.match('/index.html') : undefined);
+          const fallback =
+            (await caches.match(req)) ??
+            (req.mode === 'navigate' ? await caches.match(`${BASE_PATH}index.html`) : undefined);
           if (fallback !== undefined) return fallback;
         }
       }
 
       const cached = await caches.match(req);
-      if (cached !== undefined) {
-        return cached;
-      }
+      if (cached !== undefined) return cached;
+
       try {
         const res = await fetch(req);
-        if (res.ok && (url.pathname.startsWith('/assets/') || TIER0_URLS.includes(url.pathname))) {
+        if (res.ok && (url.pathname.startsWith(ASSET_PREFIX) || TIER0_URLS.includes(url.pathname))) {
           const cache = await caches.open(TIER0_CACHE);
           await cache.put(req, res.clone());
         }
         return res;
       } catch {
         if (req.mode === 'navigate') {
-          const shell = await caches.match('/index.html');
+          const shell = await caches.match(`${BASE_PATH}index.html`);
           if (shell !== undefined) return shell;
         }
         return new Response('Offline — asset not yet cached in Tier 0.', {

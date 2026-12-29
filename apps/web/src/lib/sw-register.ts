@@ -13,7 +13,8 @@ export async function registerServiceWorker(): Promise<SwRegistrationStatus> {
     };
   }
   try {
-    const reg = await navigator.serviceWorker.register('/sw.js', { type: 'module', scope: '/' });
+    const base = import.meta.env.BASE_URL || '/';
+    const reg = await navigator.serviceWorker.register(`${base}sw.js`, { type: 'module', scope: base });
     return {
       registered: true,
       scope: reg.scope,

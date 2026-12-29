@@ -2,14 +2,14 @@
   "name": "Chroniq",
   "short_name": "Chroniq",
   "description": "Chroniq — zero-upload, worker-isolated composable browser workbench.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": ".",
+  "scope": ".",
   "display": "standalone",
   "background_color": "#09090b",
   "theme_color": "#2563eb",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
@@ -17,7 +17,7 @@
   ],
   "file_handlers": [
     {
-      "action": "/?source=file_handler",
+      "action": "./?source=file_handler",
       "accept": {
         "application/pdf": [".pdf"],
         "image/png": [".png"],
@@ -36,7 +36,7 @@
     }
   ],
   "share_target": {
-    "action": "/?source=share_target",
+    "action": "./?source=share_target",
     "method": "GET",
     "params": {
       "title": "title",

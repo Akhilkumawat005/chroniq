@@ -91,11 +91,11 @@ export function ChroniqTopNav(props: ChroniqTopNavProps) {
             onClick={props.onOpenSearch}
             data-testid="open-search-btn"
             aria-label={`Search ${props.toolCount} tools`}
-            className="cq-btn-ghost inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-xs whitespace-nowrap"
+            className="cq-btn-ghost inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-xs whitespace-nowrap"
           >
             <Search className="h-3.5 w-3.5 cq-text-dim" />
-            <span className="hidden cq-text-soft lg:inline">Search</span>
-            <kbd className="cq-well hidden rounded px-1.5 py-0.5 font-mono text-[10px] cq-text-dim lg:inline">
+            <span className="hidden cq-text-soft xl:inline">Search</span>
+            <kbd className="cq-well hidden rounded px-1.5 py-0.5 font-mono text-[10px] cq-text-dim xl:inline">
               ⌘K
             </kbd>
           </button>
@@ -125,7 +125,7 @@ export function ChroniqTopNav(props: ChroniqTopNavProps) {
             }`}
           >
             {props.volatileRamOnly ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-            <span className="hidden xl:inline">{props.volatileRamOnly ? 'Private On' : 'Private'}</span>
+            <span className="hidden lg:inline">{props.volatileRamOnly ? 'Private On' : 'Private'}</span>
           </button>
 
           <button
@@ -137,7 +137,7 @@ export function ChroniqTopNav(props: ChroniqTopNavProps) {
             className="cq-btn-ghost hidden h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap sm:inline-flex"
           >
             <HardDrive className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">Downloads</span>
+            <span className="hidden lg:inline">Downloads</span>
           </button>
 
           <button
@@ -149,7 +149,7 @@ export function ChroniqTopNav(props: ChroniqTopNavProps) {
             className="cq-btn-ghost inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap"
           >
             <Share2 className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">Send</span>
+            <span className="hidden lg:inline">Send</span>
           </button>
 
           <button

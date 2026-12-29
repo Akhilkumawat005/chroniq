@@ -11,11 +11,11 @@
 | Gate | Command | Result |
 | :--- | :--- | :--- |
 | TypeScript Strict Typecheck | `npm run typecheck` | **PASS** (exit 0 — **14/14** projects: `core`, `compress`, `pdf-compliance`, `media-webcodecs`, `data-forensics`, `ai-shared`, `pii-firewall`, `bg-remove`, `ocr`, `transcribe`, `plugin-sdk`, `mcp-cli`, `web`, `tsconfig.tests.json`) |
-| Vitest Unit, Security & Corpus Suite | `npm run test:unit` | **PASS** (exit 0 — **13/13 files, 58/58 tests**, 1.74 s; includes full 572-tool uniqueness/branding/pure-ops/QR/barcode tests) |
-| Build + WASM Staging + Presets + SRI | `npm run build` | **PASS** (exit 0 — **13** self-hosted WASM/worker assets staged, **36** preset routes emitted, **88** assets SHA-384 SRI hashed; initial `main.js` trimmed to `442.41 kB` / `134.60 kB` gzip via 11 lazy workspace chunks) |
+| Vitest Unit, Security & Corpus Suite | `npm run test:unit` | **PASS** (exit 0 — **13/13 files, 58/58 tests**; includes 572-tool uniqueness/branding/pure-ops/QR/barcode tests) |
+| Build + WASM Staging + Presets + SRI | `npm run build` | **PASS** (exit 0 — **13** self-hosted WASM/worker assets staged, **36** preset routes emitted, **89+** assets SHA-384 SRI hashed; initial `main.js` `~447 kB` / `136 kB` gzip via 11 lazy workspace chunks) |
 | Air-Gap Static Bundle | `npm run build:airgap` | **PASS** (exit 0 — stripped `dist-airgap/` with `sri-manifest.json` and `THIRD_PARTY_NOTICES.md`) |
-| Static Security & Supply-Chain Audit | `npm run audit:static` | **PASS** (exit 0 — 0 external URLs, 0 inline scripts, 0 `blob:` workers, 0 unpinned deps, 0 UA sniffing, 0 forbidden runtime calls, 0 unpinned GitHub Actions) |
-| Offline Playwright E2E Suite | `npm run test:e2e` | **PASS** (exit 0 — **1 passed in 5.3 s**; dark/light Blueprint UI, Catalog 572, hero omni-search → ISO/IEC 18004 SVG QR, Merge PDF, JSON Formatter, Zone B `connect-src 'none'` probe, Volatile RAM-Only toggle, 2-step worker recipe, 36-route Preset Directory, HAR diff, Pre-LLM PII Firewall + rehydration, P2P/QR Drop drawer, **0 outbound requests**) |
+| Static Security & Supply-Chain Audit | `npm run audit:static` | **PASS** (exit 0 — 0 external URLs, 0 inline scripts, 0 `blob:` workers, 0 unpinned deps, 0 UA sniffing, 0 forbidden runtime calls, 0 unpinned GitHub Actions across `release.yml` and `pages.yml`) |
+| Offline Playwright E2E + 39-Check QA Sweep | `npm run test:e2e` + `qa-sweep.mjs` | **PASS** (0 outbound requests, **39/39** live workspace checks, 0 console errors, 0 page errors, 0 failed requests) |
 
 ---
 
@@ -46,6 +46,9 @@
 - `pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1` (`v4`)
 - `actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020` (`v4`)
 - `anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610` (`v0`)
+- `actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b` (`v5`)
+- `actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa` (`v3`)
+- `actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e` (`v4`)
 - `actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be` (`v2`)
 
 ---

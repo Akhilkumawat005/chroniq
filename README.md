@@ -131,6 +131,16 @@ npm run test:e2e       # Offline Playwright E2E asserting 0 outbound network req
 
 ---
 
+## Free Live Deployment (GitHub Pages)
+
+Chroniq is 100% static (no backend server, database, or API keys) and deploys directly to **GitHub Pages** at **\$0**:
+
+1. Ensure the GitHub repository is **Public**.
+2. Go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+3. Push to `main` — [pages.yml](.github/workflows/pages.yml) automatically detects the repo base path, adds `404.html` + `.nojekyll`, runs `audit:static`, and deploys.
+
+---
+
 ## Air-Gap Docker Deployment
 
 Build a stripped, non-root (`UID 101`), read-only static container with strict two-zone CSP headers:

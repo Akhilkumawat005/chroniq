@@ -28,11 +28,11 @@
       "evidence": ["tests/unit/pipeline-executor.test.ts", "tests/unit/recipe-codec.test.ts"]
     },
     {
-      "id": "catalog-573-tools",
+      "id": "catalog-575-tools",
       "area": "web",
       "status": "verified",
-      "title": "573 unique tools across 12 families projected into 11 lazy workspaces",
-      "acceptance": "All 573 tool IDs unique, zero brand contamination, offline PDF↔DOCX/PPTX/XLSX, Repair PDF (qpdf-wasm), PDF-to-Markdown, and real 2-file Compare PDF wired.",
+      "title": "575 unique tools across 12 families projected into 11 lazy workspaces",
+      "acceptance": "All 575 tool IDs unique, zero brand contamination, offline PDF↔DOCX/PPTX/XLSX, Repair PDF, PDF-to-Markdown, 2-file Compare, interactive Edit/Redact/Forms/Scan PDF tools wired.",
       "evidence": ["tests/unit/catalog-full.test.ts", "tests/e2e/offline-workbench.spec.ts"]
     },
     {

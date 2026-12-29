@@ -12,6 +12,7 @@ import {
   loadPdfDocumentLocal
 } from '@workbench/engine-pdf-compliance';
 import { computeLineDiff, type DiffRow } from '../../lib/ops/text-ops.ts';
+import { PdfCanvasEditor, PdfFormsEditor, ScanToPdfPanel } from './PdfInteractiveTools.tsx';
 import type { ChroniqTool } from '../../data/catalog-full.ts';
 import { isolateBridge } from '../../lib/isolate-bridge.ts';
 import { formatBytes } from '../../lib/pack-manager.ts';
@@ -452,7 +453,9 @@ export default function PdfStudioWorkspace(props: Props) {
           </div>
         )}
 
-        {p === 'text-to-pdf' ? (
+        {p === 'scan' ? (
+          <ScanToPdfPanel onStatus={setStatus} onError={setError} />
+        ) : p === 'text-to-pdf' ? (
           <textarea rows={9} value={plainInput} onChange={(e) => setPlainInput(e.target.value)} className="cq-well w-full rounded-xl p-3 font-mono" />
         ) : (
           <div
@@ -521,6 +524,24 @@ export default function PdfStudioWorkspace(props: Props) {
           </ul>
         )}
 
+        {(p === 'edit' || p === 'redact') && files[0] !== undefined && (
+          <PdfCanvasEditor
+            mode={p}
+            file={{ name: files[0].name, bytes: files[0].bytes }}
+            onStatus={setStatus}
+            onError={setError}
+          />
+        )}
+
+        {p === 'forms' && files[0] !== undefined && (
+          <PdfFormsEditor
+            file={{ name: files[0].name, bytes: files[0].bytes }}
+            onStatus={setStatus}
+            onError={setError}
+          />
+        )}
+
+        {p !== 'scan' && !(p === 'edit' || p === 'redact' || p === 'forms') && (
         <div className="flex flex-wrap items-center gap-3">
           {(p === 'split' || p === 'delete' || p === 'reorder') && (
             <input type="text" value={rangeSpec} onChange={(e) => setRangeSpec(e.target.value)} placeholder="e.g. 1-3, 5" className="cq-well w-40 rounded-lg px-3 py-2 font-mono" />
@@ -553,6 +574,7 @@ export default function PdfStudioWorkspace(props: Props) {
             <Download className="h-3.5 w-3.5" /> {busy ? 'Working…' : `Run ${tool.name}`}
           </button>
         </div>
+        )}
 
         {error && <div role="alert" className="cq-danger-box rounded-xl p-3">{error}</div>}
         {compareRows.length > 0 && (

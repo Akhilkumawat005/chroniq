@@ -3,7 +3,7 @@
   <h1>Chroniq</h1>
   <p><strong>Work with files privately.</strong></p>
   <p>
-    A local-first, zero-upload browser workstation with <strong>573 real utilities</strong> across 12 families.<br />
+    A local-first, zero-upload browser workstation with <strong>575 real utilities</strong> across 12 families.<br />
     Powered by hardened Web Workers, WebAssembly codecs, strict CSP isolation, and opt-in on-device AI.
   </p>
 
@@ -12,8 +12,8 @@
       <img alt="Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Chroniq-2563eb?style=for-the-badge&logo=githubpages&logoColor=white" />
     </a>
     &nbsp;
-    <a href="#573-tools-across-12-families">
-      <img alt="Browse Tools" src="https://img.shields.io/badge/Explore-573_Tools-18181b?style=for-the-badge" />
+    <a href="#575-tools-across-12-families">
+      <img alt="Browse Tools" src="https://img.shields.io/badge/Explore-575_Tools-18181b?style=for-the-badge" />
     </a>
     &nbsp;
     <a href="#quick-start">
@@ -29,7 +29,7 @@
 
   <p>
     <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-09090b?style=flat-square" />
-    <img alt="Tools: 573" src="https://img.shields.io/badge/tools-573%20local-2563eb?style=flat-square" />
+    <img alt="Tools: 575" src="https://img.shields.io/badge/tools-575%20local-2563eb?style=flat-square" />
     <img alt="TypeScript Strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square" />
     <img alt="Zero Uploads" src="https://img.shields.io/badge/network-connect--src%20'none'-10b981?style=flat-square" />
     <img alt="Exact-Pinned Deps" src="https://img.shields.io/badge/deps-exact--pinned-111827?style=flat-square" />
@@ -44,7 +44,7 @@
   <img src="docs/screenshots/overview-dark.png" alt="Chroniq Overview — Dark Mode" width="100%" />
 </p>
 
-| Light Mode (Overview) | All 573 Tools Directory |
+| Light Mode (Overview) | All 575 Tools Directory |
 | :---: | :---: |
 | ![Chroniq Overview Light](docs/screenshots/overview-light.png) | ![Chroniq Catalog](docs/screenshots/catalog.png) |
 
@@ -67,7 +67,7 @@
 | Capability | Typical Online Tool Sites | Chroniq |
 | :--- | :--- | :--- |
 | **File privacy** | Uploads files or relies on unverified promises | Processing frame locked to `connect-src 'none'` with a live **Run Privacy Test** probe |
-| **Architecture** | Hundreds of thin, main-thread wrappers & CDNs | **573 tools** projected from shared, worker-isolated engines into **11 lazy workspaces** (`463 kB` / `142 kB` gzip initial JS) |
+| **Architecture** | Hundreds of thin, main-thread wrappers & CDNs | **575 tools** projected from shared, worker-isolated engines into **11 lazy workspaces** (`463 kB` / `142 kB` gzip initial JS) |
 | **Codecs & crypto** | `canvas.toBlob()`, RC4 PDF lock, fake hashes | MozJPEG, OxiPNG, WebP Sharp YUV, lazy AVIF, `qpdf-wasm` PDF unlock, `pdfjs-dist` render/extract, PDF 2.0 AES-256 (`V=5/R=6`), PKCS#7 signing, OWASP Argon2id + AES-256-GCM |
 | **Safety guards** | Silent file bloat or ZIP-bomb crashes | Monotonic **no-bloat guard** + **250 MB ZIP-bomb RAM guard** on every archive/OOXML parser |
 | **Offline & handoff** | Breaks without internet, cloud-only sharing | `chroniq-tier0-v3` Service Worker, opt-in AI packs (`0` auto-download), **real scannable ISO/IEC 18004 QR frames** (`WBQ1:`) |
@@ -78,19 +78,19 @@
 
 ## Key Capabilities
 
-- **573 Tools, 35 Quick Presets** — chain tools inside the visual **Workflows** builder with `#recipe=` URL-fragment sharing (no server needed) and Web-CLI JSON export.
+- **575 Tools, 35 Quick Presets** — chain tools inside the visual **Workflows** builder with `#recipe=` URL-fragment sharing (no server needed) and Web-CLI JSON export.
 - **Scannable Air-Gap Phone Drop** — click **Send** to turn payloads into checksummed, animated **ISO/IEC 18004 QR codes** (ECC Level M, zero signaling) or configure your own LAN WebRTC endpoint.
 - **Local Privacy & Subtitle Lab** — includes the working **Reversible Pre-LLM PII Firewall** (AES-256-GCM token vault + 1-click rehydration) and **SRT / WebVTT Subtitle Editor**. Unbundled multi-hundred-MB AI weights (BEN2, PaddleOCR, Moonshine) are excluded from the live UI until self-hosted.
 - **Built-In Companion Tooling** — QuickJS-WASM sandboxed **Plugin SDK** (`allowFetch: false`, `allowFs: false`, opaque iframe RPC) and a local **`chroniq-mcp`** stdio server (`OFFLINE=true` fail-closed).
 
 ---
 
-## 573 Tools Across 12 Families
+## 575 Tools Across 12 Families
 
 | Family | Count | Highlights |
 | :--- | :---: | :--- |
 | **Imaging** | 94 | MozJPEG / OxiPNG / WebP / AVIF compress & convert, lossless EXIF/GPS/EOI scrub, 24 RGBA pixel filters, crop, split, horizontal/vertical stitch, split compare, browser/laptop/phone mockups, batch export, watermarks, redaction, palettes, ASCII, SVG clean/export |
-| **Documents (PDF)** | 71 | Merge, split, odd/even, delete, reverse, rotate, crop, resize, watermark, Bates legal numbering, flatten, 2-up landscape imposition, no-bloat compress, AES-256 lock, `qpdf-wasm` unlock & **repair/linearize**, `pdfjs-dist` PDF-to-PNG/JPG/WebP, **text/HTML/Markdown extraction**, **side-by-side 2-PDF compare**, **offline best-effort PDF ↔ DOCX / PPTX / XLSX**, incremental PKCS#7 sign, forensic scan |
+| **Documents (PDF)** | 73 | Merge, split, odd/even, delete, reverse, rotate, crop, resize, watermark, Bates legal numbering, flatten, 2-up landscape imposition, no-bloat compress, AES-256 lock, `qpdf-wasm` unlock & repair/linearize, `pdfjs-dist` PDF-to-PNG/JPG/WebP, text/HTML/Markdown extraction, side-by-side 2-PDF compare, **interactive Edit PDF, pixel-flattened Redact PDF, fillable PDF Forms, camera Scan-to-PDF**, offline best-effort PDF ↔ DOCX / PPTX / XLSX, incremental PKCS#7 sign, forensic scan |
 | **Developer** | 73 | HAR secret sanitizer + visual diff, Protobuf wire decoder, MsgPack/CBOR, Base32/64/URL/Hex/Binary/Morse/ROT13, SQL/CSS/HTML format, Regex lab, JWT decode & HS256 sign, cURL converters, CIDR, chmod, cron, SemVer, Git helpers, opaque-origin sandbox preview |
 | **Math & Time** | 65 | Safe zero-`eval()` scientific calculator, math helpers, 7 unit families, dates/ISO week/working days/timezones, timer/stopwatch/pomodoro, EMI/SIP/CAGR/tax/salary/BMI/calorie/pace |
 | **Text** | 63 | Counters + Shannon entropy, 12 case converters, 8 Unicode styles, 12 line cleaners, find/replace & redactor, 6 extractors, diff, safe escaped Markdown suite, Pre-LLM PII Firewall |
@@ -109,7 +109,7 @@
 ```mermaid
 flowchart LR
   User["Browser User"] --> ZoneA["Zone A · App Shell (connect-src 'self')"]
-  ZoneA --> Catalog["573 Tools & 11 Lazy Workspaces"]
+  ZoneA --> Catalog["575 Tools & 11 Lazy Workspaces"]
   ZoneA --> SW["Tiered Service Worker (chroniq-tier0-v3)"]
   ZoneA --> Storage["OPFS 2 MB Chunks / Private Mode (0x00 wipe)"]
   ZoneA -->|postMessage RPC| ZoneB["Zone B · Isolated Frame (connect-src 'none')"]

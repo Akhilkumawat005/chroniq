@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const LOCAL_ORIGIN = `http://127.0.0.1:${process.env.PORT ?? 4179}`;
 
-test('Chroniq offline E2E renders dark/light UI, searches 573 tools, runs QR/JSON/PDF/HAR/PII/privacy probe with 0 outbound requests', async ({
+test('Chroniq offline E2E renders dark/light UI, searches 575 tools, runs QR/JSON/PDF/HAR/PII/privacy probe with 0 outbound requests', async ({
   page
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });

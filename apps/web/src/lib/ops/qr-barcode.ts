@@ -428,8 +428,11 @@ export function computeEan13CheckDigit(twelveDigits: string): number {
 }
 
 export function encodeEan13Bars(rawDigits: string): { code: string; bits: string } {
-  const digits = rawDigits.replace(/\D/g, '');
-  const d12 = digits.length >= 12 ? digits.slice(0, 12) : digits.padStart(12, '0');
+  const trimmed = rawDigits.trim();
+  if (!/^\d{12,13}$/.test(trimmed)) {
+    throw new Error('EAN-13 requires 12 or 13 numeric digits (e.g. 590123412345).');
+  }
+  const d12 = trimmed.slice(0, 12);
   const full = `${d12}${computeEan13CheckDigit(d12)}`;
   const parity = EAN_PARITY[Number(full[0])]!;
   let bits = '101';

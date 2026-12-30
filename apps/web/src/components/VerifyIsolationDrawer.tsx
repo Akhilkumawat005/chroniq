@@ -135,7 +135,7 @@ export function VerifyIsolationDrawer({
 
         <div className="wb-surface-muted mt-auto rounded-xl p-3 text-xs">
           <h3 className="mb-1.5 text-sm font-semibold">Try it offline yourself</h3>
-          <ol className="list-decimal space-y-1 pl-4 leading-relaxed wb-text-muted">
+          <ol className="list-decimal space-y-1 ps-4 leading-relaxed wb-text-muted">
             <li>Turn on Airplane Mode or disconnect Wi-Fi.</li>
             <li>Open any tool and drop a file to process it.</li>
             <li>Everything still works with zero internet connection.</li>

@@ -11,7 +11,7 @@ import {
   rgb
 } from 'pdf-lib';
 import { useEffect, useRef, useState } from 'react';
-import { loadPdfDocumentLocal } from '@workbench/engine-pdf-compliance';
+import { loadPdfDocumentLocal, rebuildSanitizedPdf } from '@workbench/engine-pdf-compliance';
 import { formatBytes } from '../../lib/pack-manager.ts';
 
 function downloadBytes(bytes: Uint8Array, name: string, mime = 'application/pdf'): void {
@@ -46,8 +46,8 @@ function hexToPdfRgb(hex: string) {
   return rgb(Number.isFinite(r) ? r : 0.1, Number.isFinite(g) ? g : 0.1, Number.isFinite(b) ? b : 0.2);
 }
 
-function sanitizeAscii(raw: string): string {
-  return raw.replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
+function sanitizeWinAnsi(raw: string): string {
+  return raw.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
 }
 
 interface CanvasOverlayProps {
@@ -57,23 +57,36 @@ interface CanvasOverlayProps {
   readonly onError: (msg: string | null) => void;
 }
 
-/** Real interactive PDF page canvas editor (`edit`) & Sanitize-by-Reconstruction blackout (`redact`). */
+/**
+ * Interactive PDF page canvas editor (`edit`) & high-assurance Sanitize-by-Reconstruction
+ * blackout (`redact`, 200 DPI rasterization with zero residual text, metadata, or history).
+ */
 export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const [pageNum, setPageNum] = useState(1);
   const [numPages, setNumPages] = useState(1);
   const [baseImg, setBaseImg] = useState<ImageData | null>(null);
-  const [overlays, setOverlays] = useState<OverlayItem[]>([]);
+  const [overlaysByPage, setOverlaysByPage] = useState<Record<number, readonly OverlayItem[]>>({});
   const [toolKind, setToolKind] = useState<'text' | 'rect' | 'redact'>(mode === 'redact' ? 'redact' : 'text');
   const [textInput, setTextInput] = useState('Approved locally');
   const [fontSize, setFontSize] = useState(18);
   const [colorHex, setColorHex] = useState('#2563eb');
   const [busy, setBusy] = useState(false);
 
+  // Reset per-file state cleanly only when the actual selected file bytes/name change.
+  useEffect(() => {
+    setPageNum(1);
+    setNumPages(1);
+    setOverlaysByPage({});
+    setBaseImg(null);
+  }, [file.bytes, file.name]);
+
+  const currentOverlays = overlaysByPage[pageNum] ?? [];
+  const totalOverlayCount = Object.values(overlaysByPage).reduce((acc, list) => acc + list.length, 0);
+
   useEffect(() => {
     let cancelled = false;
-    setOverlays([]);
     onError(null);
     const base = import.meta.env.BASE_URL || '/';
     void (async () => {
@@ -83,17 +96,23 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
           if (cancelled) return;
           setNumPages(doc.numPages);
           const safePage = Math.max(1, Math.min(pageNum, doc.numPages));
+          if (safePage !== pageNum) setPageNum(safePage);
           const rendered = await doc.renderPageToCanvas(safePage, 1.4);
-          if (cancelled) return;
-          const target = canvasRef.current;
-          if (!target) return;
-          target.width = rendered.width;
-          target.height = rendered.height;
-          const ctx = target.getContext('2d');
-          if (!ctx) return;
-          ctx.drawImage(rendered, 0, 0);
-          setBaseImg(ctx.getImageData(0, 0, target.width, target.height));
-          onStatus(`Rendered page ${safePage} of ${doc.numPages} — click or drag on the page`);
+          try {
+            if (cancelled) return;
+            const target = canvasRef.current;
+            if (!target) return;
+            target.width = rendered.width;
+            target.height = rendered.height;
+            const ctx = target.getContext('2d');
+            if (!ctx) return;
+            ctx.drawImage(rendered, 0, 0);
+            setBaseImg(ctx.getImageData(0, 0, target.width, target.height));
+            onStatus(`Rendered page ${safePage} of ${doc.numPages} — click or drag on the page`);
+          } finally {
+            rendered.width = 0;
+            rendered.height = 0;
+          }
         } finally {
           await doc.destroy();
         }
@@ -102,7 +121,7 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
       }
     })();
     return () => { cancelled = true; };
-  }, [file, pageNum]);
+  }, [file.bytes, pageNum]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -110,7 +129,7 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.putImageData(baseImg, 0, 0);
-    for (const ov of overlays) {
+    for (const ov of currentOverlays) {
       const px = ov.x * canvas.width;
       const py = ov.y * canvas.height;
       const pw = ov.w * canvas.width;
@@ -128,7 +147,22 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
         ctx.fillText(ov.text ?? '', px, py + (ov.fontSize ?? 18) * 1.4);
       }
     }
-  }, [baseImg, overlays]);
+  }, [baseImg, currentOverlays]);
+
+  const appendOverlay = (item: OverlayItem): void => {
+    setOverlaysByPage((prev) => ({
+      ...prev,
+      [pageNum]: [...(prev[pageNum] ?? []), item]
+    }));
+  };
+
+  const undoOverlay = (): void => {
+    setOverlaysByPage((prev) => {
+      const existing = prev[pageNum] ?? [];
+      if (existing.length === 0) return prev;
+      return { ...prev, [pageNum]: existing.slice(0, -1) };
+    });
+  };
 
   const toNorm = (clientX: number, clientY: number): { x: number; y: number } => {
     const rect = canvasRef.current!.getBoundingClientRect();
@@ -141,10 +175,7 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
     const pt = toNorm(e.clientX, e.clientY);
     if (toolKind === 'text' && mode === 'edit') {
-      setOverlays((prev) => [
-        ...prev,
-        { id: Date.now(), kind: 'text', x: pt.x, y: pt.y, w: 0, h: 0, text: textInput, fontSize, colorHex }
-      ]);
+      appendOverlay({ id: Date.now() + Math.random(), kind: 'text', x: pt.x, y: pt.y, w: 0, h: 0, text: textInput, fontSize, colorHex });
       return;
     }
     dragStartRef.current = pt;
@@ -160,10 +191,7 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
     const w = Math.abs(end.x - start.x);
     const h = Math.abs(end.y - start.y);
     if (w < 0.01 && h < 0.01) return;
-    setOverlays((prev) => [
-      ...prev,
-      { id: Date.now(), kind: mode === 'redact' ? 'redact' : 'rect', x, y, w, h, colorHex }
-    ]);
+    appendOverlay({ id: Date.now() + Math.random(), kind: mode === 'redact' ? 'redact' : 'rect', x, y, w, h, colorHex });
   };
 
   const exportResult = async (): Promise<void> => {
@@ -171,62 +199,78 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
     onError(null);
     try {
       if (mode === 'redact') {
-        // High-assurance Sanitize-by-Reconstruction: burn black boxes into PNG pixels so hidden text is permanently destroyed.
+        // High-assurance Sanitize-by-Reconstruction at ~200 DPI (2.8 × 72 pt) with zero metadata/history.
+        const REDACT_SCALE = 2.8;
         const base = import.meta.env.BASE_URL || '/';
         const srcDoc = await loadPdfDocumentLocal(file.bytes, `${base}wasm/pdf/pdf.worker.min.mjs`);
-        const outDoc = await PDFDocument.create();
+        const reconstructedPages: { imageBytes: Uint8Array; mimeType: 'image/png'; widthPt: number; heightPt: number }[] = [];
         try {
           for (let i = 1; i <= srcDoc.numPages; i += 1) {
-            const pgCanvas = await srcDoc.renderPageToCanvas(i, 1.8);
-            const pctx = pgCanvas.getContext('2d');
-            if (pctx && i === pageNum) {
-              pctx.fillStyle = '#000000';
-              for (const ov of overlays) {
-                pctx.fillRect(ov.x * pgCanvas.width, ov.y * pgCanvas.height, ov.w * pgCanvas.width, ov.h * pgCanvas.height);
+            const pgCanvas = await srcDoc.renderPageToCanvas(i, REDACT_SCALE);
+            try {
+              const pctx = pgCanvas.getContext('2d');
+              const pageBoxes = overlaysByPage[i] ?? [];
+              if (pctx && pageBoxes.length > 0) {
+                pctx.fillStyle = '#000000';
+                for (const ov of pageBoxes) {
+                  pctx.fillRect(ov.x * pgCanvas.width, ov.y * pgCanvas.height, ov.w * pgCanvas.width, ov.h * pgCanvas.height);
+                }
               }
+              const blob = await new Promise<Blob>((resolve, reject) =>
+                pgCanvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG export failed'))), 'image/png')
+              );
+              reconstructedPages.push({
+                imageBytes: new Uint8Array(await blob.arrayBuffer()),
+                mimeType: 'image/png',
+                widthPt: pgCanvas.width / REDACT_SCALE,
+                heightPt: pgCanvas.height / REDACT_SCALE
+              });
+            } finally {
+              pgCanvas.width = 0;
+              pgCanvas.height = 0;
             }
-            const blob = await new Promise<Blob>((resolve, reject) =>
-              pgCanvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG export failed'))), 'image/png')
-            );
-            const png = await outDoc.embedPng(new Uint8Array(await blob.arrayBuffer()));
-            const p = outDoc.addPage([pgCanvas.width / 1.8, pgCanvas.height / 1.8]);
-            p.drawImage(png, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() });
           }
         } finally {
           await srcDoc.destroy();
         }
-        const bytes = await outDoc.save({ useObjectStreams: true });
+        const bytes = await rebuildSanitizedPdf(reconstructedPages);
         downloadBytes(bytes, `redacted-${file.name}`);
-        onStatus(`Exported permanently redacted PDF (${formatBytes(bytes.byteLength)}, ${overlays.length} box(es) burned into pixels)`);
+        onStatus(`Exported permanently redacted PDF (~200 DPI, ${formatBytes(bytes.byteLength)}, ${totalOverlayCount} box(es) burned into pixels, zero metadata)`);
       } else {
         const doc = await PDFDocument.load(file.bytes);
         const font = await doc.embedFont(StandardFonts.HelveticaBold);
-        const pg = doc.getPage(Math.max(0, Math.min(pageNum - 1, doc.getPageCount() - 1)));
-        const { width, height } = pg.getSize();
-        for (const ov of overlays) {
-          if (ov.kind === 'text') {
-            const sz = ov.fontSize ?? 18;
-            pg.drawText(sanitizeAscii(ov.text ?? ''), {
-              x: ov.x * width,
-              y: height - ov.y * height - sz,
-              size: sz,
-              font,
-              color: hexToPdfRgb(ov.colorHex ?? '#2563eb')
-            });
-          } else if (ov.kind === 'rect') {
-            pg.drawRectangle({
-              x: ov.x * width,
-              y: height - (ov.y + ov.h) * height,
-              width: ov.w * width,
-              height: ov.h * height,
-              borderColor: hexToPdfRgb(ov.colorHex ?? '#2563eb'),
-              borderWidth: 2
-            });
+        let applied = 0;
+        for (let i = 1; i <= doc.getPageCount(); i += 1) {
+          const pageItems = overlaysByPage[i] ?? [];
+          if (pageItems.length === 0) continue;
+          const pg = doc.getPage(i - 1);
+          const { width, height } = pg.getSize();
+          for (const ov of pageItems) {
+            applied += 1;
+            if (ov.kind === 'text') {
+              const sz = ov.fontSize ?? 18;
+              pg.drawText(sanitizeWinAnsi(ov.text ?? ''), {
+                x: ov.x * width,
+                y: height - ov.y * height - sz,
+                size: sz,
+                font,
+                color: hexToPdfRgb(ov.colorHex ?? '#2563eb')
+              });
+            } else if (ov.kind === 'rect') {
+              pg.drawRectangle({
+                x: ov.x * width,
+                y: height - (ov.y + ov.h) * height,
+                width: ov.w * width,
+                height: ov.h * height,
+                borderColor: hexToPdfRgb(ov.colorHex ?? '#2563eb'),
+                borderWidth: 2
+              });
+            }
           }
         }
         const bytes = await doc.save({ useObjectStreams: true });
         downloadBytes(bytes, `edited-${file.name}`);
-        onStatus(`Saved edited PDF (${overlays.length} annotation(s), ${formatBytes(bytes.byteLength)})`);
+        onStatus(`Saved edited PDF (${applied} annotation(s) across ${doc.getPageCount()} page(s), ${formatBytes(bytes.byteLength)})`);
       }
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
@@ -252,27 +296,35 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
           </>
         ) : (
           <span className="cq-warn-box rounded-lg px-3 py-1.5">
-            Drag to draw blackout boxes. Export permanently flattens pages to pixels so hidden underlying text is destroyed.
+            Drag to draw blackout boxes on any page. Export permanently flattens pages at ~200 DPI and strips all text layers, metadata, and history.
           </span>
         )}
         <button
           type="button"
-          onClick={() => setOverlays((prev) => prev.slice(0, -1))}
-          disabled={overlays.length === 0}
+          onClick={undoOverlay}
+          disabled={currentOverlays.length === 0}
           className="cq-btn-ghost rounded-lg px-2.5 py-1.5 disabled:opacity-40"
         >
-          Undo ({overlays.length})
+          Undo page ({currentOverlays.length}) · Total {totalOverlayCount}
         </button>
         {numPages > 1 && (
           <label className="flex items-center gap-1 font-mono">
             Page
-            <input type="number" min={1} max={numPages} value={pageNum} onChange={(e) => setPageNum(Math.max(1, Math.min(numPages, Number(e.target.value) || 1)))} className="cq-well w-14 rounded px-2 py-1" />
+            <input
+              type="number"
+              min={1}
+              max={numPages}
+              value={pageNum}
+              aria-label="PDF page number"
+              onChange={(e) => setPageNum(Math.max(1, Math.min(numPages, Number(e.target.value) || 1)))}
+              className="cq-well w-14 rounded px-2 py-1"
+            />
             / {numPages}
           </label>
         )}
         <button
           type="button"
-          onClick={() => setOverlays((prev) => [...prev, { id: Date.now(), kind: mode === 'redact' ? 'redact' : 'rect', x: 0.1, y: 0.1, w: 0.35, h: 0.1, colorHex }])}
+          onClick={() => appendOverlay({ id: Date.now() + Math.random(), kind: mode === 'redact' ? 'redact' : 'rect', x: 0.1, y: 0.1, w: 0.35, h: 0.1, colorHex })}
           className="cq-btn-ghost rounded-lg px-2.5 py-1.5"
         >
           {mode === 'redact' ? '+ Sample Box' : '+ Sample Rect'}
@@ -286,6 +338,7 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
           ref={canvasRef}
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
+          aria-label={mode === 'redact' ? 'PDF redaction canvas' : 'PDF annotation canvas'}
           className="cq-canvas-preview mx-auto cursor-crosshair border cq-divider bg-white"
         />
       </div>
@@ -295,7 +348,7 @@ export function PdfCanvasEditor({ mode, file, onStatus, onError }: CanvasOverlay
 
 interface FormFieldEntry {
   readonly name: string;
-  readonly type: 'text' | 'checkbox' | 'dropdown' | 'radio' | 'other';
+  readonly type: 'text' | 'checkbox' | 'dropdown' | 'optionlist' | 'radio' | 'other';
   value: string | boolean;
   readonly options?: readonly string[];
 }
@@ -316,27 +369,30 @@ export function PdfFormsEditor({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     void (async () => {
       onError(null);
       try {
         const doc = await PDFDocument.load(file.bytes);
+        if (cancelled) return;
         const form = doc.getForm();
         const found: FormFieldEntry[] = form.getFields().map((f) => {
           const name = f.getName();
           if (f instanceof PDFTextField) return { name, type: 'text', value: f.getText() ?? '' };
           if (f instanceof PDFCheckBox) return { name, type: 'checkbox', value: f.isChecked() };
           if (f instanceof PDFDropdown) return { name, type: 'dropdown', value: f.getSelected()[0] ?? '', options: f.getOptions() };
-          if (f instanceof PDFOptionList) return { name, type: 'dropdown', value: f.getSelected()[0] ?? '', options: f.getOptions() };
+          if (f instanceof PDFOptionList) return { name, type: 'optionlist', value: f.getSelected()[0] ?? '', options: f.getOptions() };
           if (f instanceof PDFRadioGroup) return { name, type: 'radio', value: f.getSelected() ?? '', options: f.getOptions() };
           return { name, type: 'other', value: '' };
         });
         setFields(found);
         onStatus(`Detected ${found.length} AcroForm field(s) in ${file.name}`);
       } catch (err) {
-        onError(err instanceof Error ? err.message : String(err));
+        if (!cancelled) onError(err instanceof Error ? err.message : String(err));
       }
     })();
-  }, [file]);
+    return () => { cancelled = true; };
+  }, [file.bytes, file.name]);
 
   const savePdf = async (addNew = false): Promise<void> => {
     setBusy(true);
@@ -344,6 +400,7 @@ export function PdfFormsEditor({
     try {
       const doc = await PDFDocument.load(file.bytes);
       const form = doc.getForm();
+      const fieldErrors: string[] = [];
       for (const f of fields) {
         try {
           if (f.type === 'text') form.getTextField(f.name).setText(String(f.value));
@@ -352,10 +409,17 @@ export function PdfFormsEditor({
             else form.getCheckBox(f.name).uncheck();
           } else if (f.type === 'dropdown' && String(f.value)) {
             form.getDropdown(f.name).select(String(f.value));
+          } else if (f.type === 'optionlist' && String(f.value)) {
+            form.getOptionList(f.name).select(String(f.value));
           } else if (f.type === 'radio' && String(f.value)) {
             form.getRadioGroup(f.name).select(String(f.value));
           }
-        } catch { /* field mismatch */ }
+        } catch (err) {
+          fieldErrors.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      if (fieldErrors.length > 0) {
+        throw new Error(`Failed updating form field(s): ${fieldErrors.join('; ')}`);
       }
       if (addNew && newFieldName.trim().length > 0) {
         const pg = doc.getPage(0);
@@ -385,8 +449,8 @@ export function PdfFormsEditor({
   return (
     <div className="space-y-3 text-xs" data-testid="pdf-forms-editor">
       <div className="flex flex-wrap items-center gap-2">
-        <input type="text" value={newFieldName} onChange={(e) => setNewFieldName(e.target.value)} placeholder="New field name" className="cq-well w-44 rounded-lg px-2.5 py-1.5 font-mono" />
-        <select value={newFieldType} onChange={(e) => setNewFieldType(e.target.value as 'text' | 'checkbox')} className="cq-well rounded-lg px-2 py-1.5">
+        <input type="text" value={newFieldName} onChange={(e) => setNewFieldName(e.target.value)} aria-label="New form field name" placeholder="New field name" className="cq-well w-44 rounded-lg px-2.5 py-1.5 font-mono" />
+        <select value={newFieldType} onChange={(e) => setNewFieldType(e.target.value as 'text' | 'checkbox')} aria-label="New form field type" className="cq-well rounded-lg px-2 py-1.5">
           <option value="text">Text Field</option>
           <option value="checkbox">Checkbox</option>
         </select>
@@ -411,11 +475,13 @@ export function PdfFormsEditor({
               {f.type === 'checkbox' ? (
                 <input
                   type="checkbox"
+                  aria-label={f.name}
                   checked={f.value === true}
                   onChange={(e) => setFields((prev) => prev.map((it, i) => (i === idx ? { ...it, value: e.target.checked } : it)))}
                 />
               ) : f.options && f.options.length > 0 ? (
                 <select
+                  aria-label={f.name}
                   value={String(f.value)}
                   onChange={(e) => setFields((prev) => prev.map((it, i) => (i === idx ? { ...it, value: e.target.value } : it)))}
                   className="cq-panel rounded px-2 py-1"
@@ -426,6 +492,7 @@ export function PdfFormsEditor({
               ) : (
                 <input
                   type="text"
+                  aria-label={f.name}
                   value={String(f.value)}
                   onChange={(e) => setFields((prev) => prev.map((it, i) => (i === idx ? { ...it, value: e.target.value } : it)))}
                   className="cq-panel w-56 rounded px-2 py-1"
@@ -449,13 +516,22 @@ export function ScanToPdfPanel({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+  const snapsRef = useRef<{ id: number; png: Uint8Array; previewUrl: string }[]>([]);
   const [cameraOn, setCameraOn] = useState(false);
   const [enhanceBw, setEnhanceBw] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [snaps, setSnaps] = useState<{ id: number; png: Uint8Array; previewUrl: string }[]>([]);
 
-  useEffect(() => () => {
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    snaps.forEach((s) => URL.revokeObjectURL(s.previewUrl));
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      snapsRef.current.forEach((s) => URL.revokeObjectURL(s.previewUrl));
+      snapsRef.current = [];
+    };
   }, []);
 
   const startCam = async (): Promise<void> => {
@@ -464,6 +540,10 @@ export function ScanToPdfPanel({
       const md = navigator.mediaDevices;
       if (!md) throw new Error('Camera API unavailable in this browser.');
       const stream = await md.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -502,8 +582,10 @@ export function ScanToPdfPanel({
       source.toBlob((b) => (b ? resolve(b) : reject(new Error('Scan capture failed'))), 'image/png')
     );
     const png = new Uint8Array(await blob.arrayBuffer());
-    setSnaps((prev) => [...prev, { id: Date.now() + prev.length, png, previewUrl: URL.createObjectURL(blob) }]);
-    onStatus(`Added scan page #${snaps.length + 1}`);
+    const entry = { id: Date.now() + Math.random(), png, previewUrl: URL.createObjectURL(blob) };
+    snapsRef.current = [...snapsRef.current, entry];
+    setSnaps(snapsRef.current);
+    onStatus(`Added scan page #${snapsRef.current.length}`);
   };
 
   const snapFromCamera = async (): Promise<void> => {
@@ -512,26 +594,44 @@ export function ScanToPdfPanel({
     const c = document.createElement('canvas');
     c.width = vid.videoWidth;
     c.height = vid.videoHeight;
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(vid, 0, 0);
-    await addCanvasScan(c);
+    try {
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(vid, 0, 0);
+      await addCanvasScan(c);
+    } finally {
+      c.width = 0;
+      c.height = 0;
+    }
   };
 
   const addFromFiles = async (files: FileList | null): Promise<void> => {
     if (!files) return;
+    onError(null);
     for (const f of Array.from(files)) {
       const bmp = await createImageBitmap(f);
       const c = document.createElement('canvas');
       c.width = bmp.width;
       c.height = bmp.height;
-      const ctx = c.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(bmp, 0, 0);
-        await addCanvasScan(c);
+      try {
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(bmp, 0, 0);
+          await addCanvasScan(c);
+        }
+      } finally {
+        bmp.close();
+        c.width = 0;
+        c.height = 0;
       }
-      bmp.close();
     }
+  };
+
+  const removeSnap = (id: number): void => {
+    const target = snapsRef.current.find((s) => s.id === id);
+    if (target) URL.revokeObjectURL(target.previewUrl);
+    snapsRef.current = snapsRef.current.filter((x) => x.id !== id);
+    setSnaps(snapsRef.current);
   };
 
   const buildPdf = async (): Promise<void> => {
@@ -539,19 +639,27 @@ export function ScanToPdfPanel({
       onError('Capture or choose at least 1 scan image first.');
       return;
     }
-    const doc = await PDFDocument.create();
-    const [a4w, a4h] = PageSizes.A4;
-    for (const s of snaps) {
-      const img = await doc.embedPng(s.png);
-      const p = doc.addPage([a4w, a4h]);
-      const scale = Math.min((a4w - 32) / img.width, (a4h - 32) / img.height);
-      const w = img.width * scale;
-      const h = img.height * scale;
-      p.drawImage(img, { x: (a4w - w) / 2, y: (a4h - h) / 2, width: w, height: h });
+    setBusy(true);
+    onError(null);
+    try {
+      const doc = await PDFDocument.create();
+      const [a4w, a4h] = PageSizes.A4;
+      for (const s of snaps) {
+        const img = await doc.embedPng(s.png);
+        const p = doc.addPage([a4w, a4h]);
+        const scale = Math.min((a4w - 32) / img.width, (a4h - 32) / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        p.drawImage(img, { x: (a4w - w) / 2, y: (a4h - h) / 2, width: w, height: h });
+      }
+      const bytes = await doc.save({ useObjectStreams: true });
+      downloadBytes(bytes, 'scanned-document.pdf');
+      onStatus(`Exported ${snaps.length}-page scanned PDF (${formatBytes(bytes.byteLength)})`);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
-    const bytes = await doc.save({ useObjectStreams: true });
-    downloadBytes(bytes, 'scanned-document.pdf');
-    onStatus(`Exported ${snaps.length}-page scanned PDF (${formatBytes(bytes.byteLength)})`);
   };
 
   return (
@@ -572,13 +680,13 @@ export function ScanToPdfPanel({
         <button type="button" onClick={() => fileRef.current?.click()} className="cq-btn-ghost rounded-lg px-3 py-2 font-medium">
           Add Photo(s)
         </button>
-        <input ref={fileRef} type="file" multiple accept="image/*" className="hidden" onChange={(e) => void addFromFiles(e.target.files)} />
+        <input ref={fileRef} type="file" multiple accept="image/*" aria-label="Upload scan images" className="hidden" onChange={(e) => void addFromFiles(e.target.files)} />
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={enhanceBw} onChange={(e) => setEnhanceBw(e.target.checked)} />
           Document contrast boost
         </label>
-        <button type="button" disabled={snaps.length === 0} onClick={() => void buildPdf()} className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-semibold disabled:opacity-45">
-          <Download className="h-3.5 w-3.5" /> Export PDF ({snaps.length})
+        <button type="button" disabled={snaps.length === 0 || busy} onClick={() => void buildPdf()} className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-semibold disabled:opacity-45">
+          <Download className="h-3.5 w-3.5" /> {busy ? 'Building…' : `Export PDF (${snaps.length})`}
         </button>
       </div>
       <video ref={videoRef} autoPlay muted playsInline className={cameraOn ? 'cq-canvas-preview max-h-80 rounded-xl border cq-divider' : 'hidden'} />
@@ -589,7 +697,7 @@ export function ScanToPdfPanel({
               <img src={s.previewUrl} alt={`Scan page ${i + 1}`} className="w-full rounded-lg object-contain" />
               <div className="mt-1 flex items-center justify-between font-mono text-[10px]">
                 <span>Page {i + 1}</span>
-                <button type="button" onClick={() => setSnaps((prev) => prev.filter((x) => x.id !== s.id))} aria-label={`Remove scan page ${i + 1}`}>
+                <button type="button" onClick={() => removeSnap(s.id)} className="flex h-7 w-7 items-center justify-center rounded hover:opacity-75" aria-label={`Remove scan page ${i + 1}`}>
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>

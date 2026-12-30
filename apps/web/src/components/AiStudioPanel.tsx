@@ -1,4 +1,4 @@
-import { AudioLines, ShieldCheck } from 'lucide-react';
+import { AudioLines, Copy, Download, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   formatSrt,
@@ -10,7 +10,6 @@ import { isolateBridge } from '../lib/isolate-bridge.ts';
 
 interface AiStudioPanelProps {
   readonly volatileRamOnly: boolean;
-  readonly onOpenPackManager: () => void;
 }
 
 const SAMPLE_PII_PROMPT = [
@@ -74,7 +73,7 @@ export function AiStudioPanel({ volatileRamOnly }: AiStudioPanelProps) {
         setLeakPassed(parsed.leakCheckPassed);
         setVaultMeta({ tokenCount: parsed.vault.tokenCount, ivHex: parsed.vault.ivHex });
         setLlmReply(
-          `Reviewed request for [EMAIL_1] ([PHONE_1]). Confirmed card [CREDIT_CARD_1] and IBAN [IBAN_1]. Rotate [API_KEY_1] immediately.`
+          `[Sample simulated LLM reply — replace with your actual model response]\nReviewed request for [EMAIL_1] ([PHONE_1]). Confirmed card [CREDIT_CARD_1] and IBAN [IBAN_1]. Rotate [API_KEY_1] immediately.`
         );
         setRehydrated('');
       }
@@ -156,7 +155,7 @@ export function AiStudioPanel({ volatileRamOnly }: AiStudioPanelProps) {
         {tab === 'pii' && (
           <div className="space-y-3 text-xs">
             <p className="text-sm font-medium">
-              Hybrid regex (SSN, Luhn cards, IBAN mod-97, JWT, API keys, email, phone, IPv4) + optional GLiNER v2.1+ NER + <strong>AES-256-GCM local token vault</strong> inside Zone B.
+              Deterministic regex rules (SSN, Luhn cards, IBAN mod-97, JWT, API keys, email, phone, IPv4) + <strong>AES-256-GCM local token vault</strong> inside Zone B.
             </p>
             <textarea
               rows={4}
@@ -263,13 +262,32 @@ export function AiStudioPanel({ volatileRamOnly }: AiStudioPanelProps) {
                     className="wb-surface min-w-48 flex-1 rounded px-2 py-1"
                     aria-label={`Cue ${seg.id} text`}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setSegments((prev) => prev.filter((_, idx) => idx !== i))}
+                    aria-label={`Delete cue ${seg.id}`}
+                    className="wb-surface flex h-7 w-7 items-center justify-center rounded hover:opacity-80"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               ))}
             </div>
             {subtitleIssues.length > 0 && (
               <div className="wb-danger-soft rounded-lg p-2">{subtitleIssues.join(' ')}</div>
             )}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSegments((prev) => {
+                  const lastEnd = prev[prev.length - 1]?.endSec ?? 0;
+                  const nextId = (prev[prev.length - 1]?.id ?? 0) + 1;
+                  return [...prev, { id: nextId, startSec: Number((lastEnd + 0.2).toFixed(1)), endSec: Number((lastEnd + 2.7).toFixed(1)), text: 'New caption cue.' }];
+                })}
+                className="wb-surface-muted inline-flex items-center gap-1 rounded px-3 py-1 font-medium"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Cue
+              </button>
               <button
                 type="button"
                 onClick={() => setSubFormat('srt')}
@@ -283,6 +301,25 @@ export function AiStudioPanel({ volatileRamOnly }: AiStudioPanelProps) {
                 className={`rounded px-3 py-1 font-medium ${subFormat === 'vtt' ? 'wb-accent' : 'wb-surface-muted'}`}
               >
                 WebVTT
+              </button>
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard?.writeText(subtitleOutput)}
+                className="wb-surface-muted inline-flex items-center gap-1 rounded px-3 py-1 font-medium"
+              >
+                <Copy className="h-3.5 w-3.5" /> Copy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const blob = new Blob([subtitleOutput], { type: subFormat === 'srt' ? 'application/x-subrip' : 'text/vtt' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a'); a.href = url; a.download = `captions.${subFormat}`; a.click();
+                  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}
+                className="wb-accent inline-flex items-center gap-1 rounded px-3 py-1 font-semibold"
+              >
+                <Download className="h-3.5 w-3.5" /> Download .{subFormat}
               </button>
             </div>
             <pre data-testid="subtitle-preview" className="wb-surface-muted overflow-auto rounded-xl p-3 font-mono text-[11px]">

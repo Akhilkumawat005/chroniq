@@ -1,14 +1,12 @@
 import { ArrowDown, ArrowUp, Download, Trash2, Upload } from 'lucide-react';
 import { PDFDocument, PageSizes, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { useRef, useState } from 'react';
+import { compressImageWasm } from '@workbench/engine-compress';
 import {
-  convertDocxToPdf,
   convertPdfToDocx,
   convertPdfToMarkdown,
   convertPdfToPptx,
   convertPdfToXlsx,
-  convertPptxToPdf,
-  convertXlsxToPdf,
   loadPdfDocumentLocal
 } from '@workbench/engine-pdf-compliance';
 import { computeLineDiff, type DiffRow } from '../../lib/ops/text-ops.ts';
@@ -80,7 +78,7 @@ export default function PdfStudioWorkspace(props: Props) {
 
   const handleUpload = async (list: FileList | null): Promise<void> => {
     if (!list || list.length === 0) return;
-    setError(null); setReport('');
+    setError(null); setReport(''); setCompareRows([]);
     const next: { name: string; bytes: Uint8Array; pages: number; type: string }[] = [];
     for (const f of Array.from(list)) {
       const bytes = new Uint8Array(await f.arrayBuffer());
@@ -123,8 +121,29 @@ export default function PdfStudioWorkspace(props: Props) {
           let cur = '';
           for (const w of words) {
             const cand = cur ? `${cur} ${w}` : w;
-            if (f.widthOfTextAtSize(cand, size) <= maxWidth) cur = cand;
-            else { if (cur) lines.push(cur); cur = w; }
+            if (f.widthOfTextAtSize(cand, size) <= maxWidth) {
+              cur = cand;
+            } else {
+              if (cur) lines.push(cur);
+              if (f.widthOfTextAtSize(w, size) <= maxWidth) {
+                cur = w;
+              } else {
+                // Hard-break extra-long tokens cleanly so drawText never overflows page width.
+                let rest = w;
+                while (rest.length > 0) {
+                  let lo = 1;
+                  let hi = rest.length;
+                  while (lo < hi) {
+                    const mid = (lo + hi + 1) >> 1;
+                    if (f.widthOfTextAtSize(rest.slice(0, mid), size) <= maxWidth) lo = mid;
+                    else hi = mid - 1;
+                  }
+                  lines.push(rest.slice(0, lo));
+                  rest = rest.slice(lo);
+                }
+                cur = '';
+              }
+            }
           }
           if (cur) lines.push(cur);
           if (lines.length === 0) { y -= size * 0.8; return; }
@@ -140,9 +159,18 @@ export default function PdfStudioWorkspace(props: Props) {
           y -= gapAfter;
         };
 
+        const stripInlineMd = (s: string): string => s
+          .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+          .replace(/\*\*([^*]+)\*\*/g, '$1')
+          .replace(/\*([^*]+)\*/g, '$1')
+          .replace(/`([^`]+)`/g, '$1');
+
         if (tool.slug === 'html-to-pdf') {
           const parsed = new DOMParser().parseFromString(plainInput, 'text/html');
-          const nodes = parsed.body.querySelectorAll('h1, h2, h3, p, li, blockquote, pre');
+          const BLOCK_SEL = 'h1, h2, h3, p, li, blockquote, pre';
+          const nodes = Array.from(parsed.body.querySelectorAll(BLOCK_SEL)).filter(
+            (el) => el.querySelector(BLOCK_SEL) === null
+          );
           if (nodes.length === 0) {
             for (const line of (parsed.body.textContent ?? '').split(/\r?\n/)) drawBlock(line, 11, false, 3);
           } else {
@@ -158,11 +186,11 @@ export default function PdfStudioWorkspace(props: Props) {
           }
         } else if (tool.slug === 'markdown-to-pdf') {
           for (const raw of plainInput.split(/\r?\n/)) {
-            if (raw.startsWith('### ')) drawBlock(raw.slice(4), 13, true, 5);
-            else if (raw.startsWith('## ')) drawBlock(raw.slice(3), 15, true, 6);
-            else if (raw.startsWith('# ')) drawBlock(raw.slice(2), 19, true, 8);
-            else if (raw.startsWith('- ') || raw.startsWith('* ')) drawBlock(`* ${raw.slice(2)}`, 11, false, 3);
-            else drawBlock(raw, 11, false, 4);
+            if (raw.startsWith('### ')) drawBlock(stripInlineMd(raw.slice(4)), 13, true, 5);
+            else if (raw.startsWith('## ')) drawBlock(stripInlineMd(raw.slice(3)), 15, true, 6);
+            else if (raw.startsWith('# ')) drawBlock(stripInlineMd(raw.slice(2)), 19, true, 8);
+            else if (raw.startsWith('- ') || raw.startsWith('* ')) drawBlock(`* ${stripInlineMd(raw.slice(2))}`, 11, false, 3);
+            else drawBlock(stripInlineMd(raw), 11, false, 4);
           }
         } else {
           for (const raw of plainInput.split(/\r?\n/)) drawBlock(raw, 11, false, 3);
@@ -285,23 +313,22 @@ export default function PdfStudioWorkspace(props: Props) {
       }
 
       if (p === 'docx-to-pdf' || p === 'pptx-to-pdf' || p === 'xlsx-to-pdf') {
-        const stem = first.name.replace(/\.(docx|pptx|xlsx)$/i, '') || 'document';
-        if (p === 'docx-to-pdf') {
-          const out = await convertDocxToPdf(first.bytes);
-          downloadBytes(out.bytes, `${stem}.pdf`, 'application/pdf');
-          setReport(JSON.stringify({ output: `${stem}.pdf`, paragraphs: out.paragraphs, images: out.images, bytes: out.bytes.byteLength }, null, 2));
-          setStatus(`Converted DOCX → PDF (${out.paragraphs} paragraphs, ${formatBytes(out.bytes.byteLength)})`);
-        } else if (p === 'pptx-to-pdf') {
-          const out = await convertPptxToPdf(first.bytes);
-          downloadBytes(out.bytes, `${stem}.pdf`, 'application/pdf');
-          setReport(JSON.stringify({ output: `${stem}.pdf`, slides: out.slides, images: out.images, bytes: out.bytes.byteLength }, null, 2));
-          setStatus(`Converted PPTX → PDF (${out.slides} slides, ${formatBytes(out.bytes.byteLength)})`);
-        } else {
-          const out = await convertXlsxToPdf(first.bytes);
-          downloadBytes(out.bytes, `${stem}.pdf`, 'application/pdf');
-          setReport(JSON.stringify({ output: `${stem}.pdf`, sheets: out.sheets, rows: out.rows, bytes: out.bytes.byteLength }, null, 2));
-          setStatus(`Converted XLSX → PDF (${out.sheets} sheet(s), ${out.rows} rows)`);
+        const nodeId = p === 'docx-to-pdf' ? 'office.docx.toPdf' : p === 'pptx-to-pdf' ? 'office.pptx.toPdf' : 'office.xlsx.toPdf';
+        const ab = new ArrayBuffer(first.bytes.byteLength);
+        new Uint8Array(ab).set(first.bytes);
+        const res = await isolateBridge.runWorker(
+          'pdf-ooxml',
+          nodeId,
+          { id: `off-${Date.now()}`, mimeType: 'application/octet-stream', byteLength: ab.byteLength, filename: first.name, buffer: ab, volatile: props.volatileRamOnly, metadata: {} },
+          {},
+          props.volatileRamOnly,
+          `off-job-${Date.now()}`
+        );
+        setReport(JSON.stringify({ ...res.output.metadata, warnings: res.warnings }, null, 2));
+        if (res.output.buffer) {
+          downloadBytes(new Uint8Array(res.output.buffer), res.output.filename, 'application/pdf');
         }
+        setStatus(`Converted ${first.name} → PDF in Zone B worker (${res.metrics.durationMs} ms)`);
         return;
       }
 
@@ -309,20 +336,34 @@ export default function PdfStudioWorkspace(props: Props) {
         const base = import.meta.env.BASE_URL || '/';
         const doc = await loadPdfDocumentLocal(first.bytes, `${base}wasm/pdf/pdf.worker.min.mjs`);
         try {
-          const targetMime =
-            tool.slug === 'pdf-to-jpg' ? 'image/jpeg' : tool.slug === 'pdf-to-webp' ? 'image/webp' : 'image/png';
-          const ext = targetMime === 'image/jpeg' ? 'jpg' : targetMime === 'image/webp' ? 'webp' : 'png';
+          const targetFmt =
+            tool.slug === 'pdf-to-jpg' ? 'jpeg' : tool.slug === 'pdf-to-webp' ? 'webp' : 'oxipng';
+          const ext = targetFmt === 'jpeg' ? 'jpg' : targetFmt === 'webp' ? 'webp' : 'png';
           const limit = Math.min(doc.numPages, 10);
           for (let i = 1; i <= limit; i += 1) {
             const canvas = await doc.renderPageToCanvas(i, 1.5);
-            const blob = await new Promise<Blob>((resolve, reject) => {
-              canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Canvas export failed.'))), targetMime, 0.9);
-            });
-            const bytes = new Uint8Array(await blob.arrayBuffer());
-            downloadBytes(bytes, `${first.name.replace(/\.pdf$/i, '')}-page-${i}.${ext}`, targetMime);
+            try {
+              const ctx = canvas.getContext('2d');
+              if (!ctx) throw new Error('Canvas 2D context unavailable.');
+              if (targetFmt === 'oxipng') {
+                const blob = await new Promise<Blob>((resolve, reject) => {
+                  canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG export failed.'))), 'image/png');
+                });
+                const rawPng = new Uint8Array(await blob.arrayBuffer());
+                const encoded = await compressImageWasm(rawPng, 'image/png', { format: 'oxipng', quality: 100, oxipngLevel: 2 });
+                downloadBytes(encoded.bytes, `${first.name.replace(/\.pdf$/i, '')}-page-${i}.png`, 'image/png');
+              } else {
+                const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const encoded = await compressImageWasm(new Uint8Array(0), 'image/raw', { format: targetFmt, quality: 86 }, pixels);
+                downloadBytes(encoded.bytes, `${first.name.replace(/\.pdf$/i, '')}-page-${i}.${ext}`, encoded.mimeType);
+              }
+            } finally {
+              canvas.width = 0;
+              canvas.height = 0;
+            }
           }
-          setReport(JSON.stringify({ pagesExported: limit, totalPages: doc.numPages, format: ext }, null, 2));
-          setStatus(`Rendered and downloaded ${limit} page(s) as ${ext.toUpperCase()} via local PDF.js`);
+          setReport(JSON.stringify({ pagesExported: limit, totalPages: doc.numPages, format: ext, encoder: targetFmt === 'jpeg' ? 'MozJPEG WASM' : targetFmt === 'webp' ? 'libwebp WASM' : 'OxiPNG WASM' }, null, 2));
+          setStatus(`Rendered and encoded ${limit} page(s) as ${ext.toUpperCase()} via local WASM codec`);
         } finally {
           await doc.destroy();
         }
@@ -332,13 +373,59 @@ export default function PdfStudioWorkspace(props: Props) {
       if (p === 'images-to-pdf') {
         const doc = await PDFDocument.create();
         for (const item of files) {
-          const img = item.type.includes('png') ? await doc.embedPng(item.bytes) : await doc.embedJpg(item.bytes);
+          const b = item.bytes;
+          const isPng = b.byteLength >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+          const isJpg = b.byteLength >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+          if (!isPng && !isJpg) {
+            throw new Error(`"${item.name}" is not a valid PNG or JPEG (magic-byte check failed).`);
+          }
+          const img = isPng ? await doc.embedPng(b) : await doc.embedJpg(b);
           const page = doc.addPage([img.width, img.height]);
           page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
         }
         const out = await doc.save({ useObjectStreams: true });
         downloadBytes(out, 'images-bundle.pdf');
         setStatus(`Built ${files.length}-page PDF (${formatBytes(out.byteLength)})`);
+        return;
+      }
+
+      if (p === 'scrub') {
+        const base = import.meta.env.BASE_URL || '/';
+        let wasmBinary: ArrayBuffer | undefined;
+        try {
+          const wasmRes = await fetch(`${base}wasm/pdf/qpdf.wasm`);
+          if (wasmRes.ok) wasmBinary = await wasmRes.arrayBuffer();
+        } catch { /* fall back to pdf-lib deep scrub only */ }
+        const ab = new ArrayBuffer(first.bytes.byteLength);
+        new Uint8Array(ab).set(first.bytes);
+        const res = await isolateBridge.runWorker(
+          'pdf-ooxml',
+          'pdf.scrub.deep',
+          { id: `scrub-${Date.now()}`, mimeType: 'application/pdf', byteLength: ab.byteLength, filename: first.name, buffer: ab, volatile: props.volatileRamOnly, metadata: {} },
+          wasmBinary ? { wasmBinary } : {},
+          props.volatileRamOnly,
+          `scrub-job-${Date.now()}`
+        );
+        setReport(JSON.stringify({ ...res.output.metadata, warnings: res.warnings }, null, 2));
+        if (res.output.buffer) downloadBytes(new Uint8Array(res.output.buffer), res.output.filename);
+        setStatus(`Deep-scrubbed PDF metadata, XMP & actions in Zone B (${res.metrics.durationMs} ms)`);
+        return;
+      }
+
+      if (p === 'resize') {
+        const ab = new ArrayBuffer(first.bytes.byteLength);
+        new Uint8Array(ab).set(first.bytes);
+        const res = await isolateBridge.runWorker(
+          'pdf-ooxml',
+          'pdf.resize',
+          { id: `resize-${Date.now()}`, mimeType: 'application/pdf', byteLength: ab.byteLength, filename: first.name, buffer: ab, volatile: props.volatileRamOnly, metadata: {} },
+          { paperSize },
+          props.volatileRamOnly,
+          `resize-job-${Date.now()}`
+        );
+        setReport(JSON.stringify(res.output.metadata, null, 2));
+        if (res.output.buffer) downloadBytes(new Uint8Array(res.output.buffer), res.output.filename);
+        setStatus(`Resized & scaled PDF pages to ${paperSize} in Zone B (${res.metrics.durationMs} ms)`);
         return;
       }
 
@@ -466,10 +553,6 @@ export default function PdfStudioWorkspace(props: Props) {
         const { width, height } = pg.getSize();
         if (p === 'rotate') pg.setRotation(degrees((pg.getRotation().angle + rotateDeg) % 360));
         if (p === 'crop') pg.setCropBox(24, 24, Math.max(50, width - 48), Math.max(50, height - 48));
-        if (p === 'resize') {
-          const [tw, th] = PageSizes[paperSize];
-          pg.setSize(tw, th);
-        }
         if (p === 'watermark') {
           pg.drawText(stampText || 'CHRONIQ', { x: width * 0.14, y: height * 0.45, size: Math.max(20, width * 0.06), font, color: rgb(0.4, 0.45, 0.55), opacity: 0.25, rotate: degrees(35) });
         }
@@ -518,7 +601,7 @@ export default function PdfStudioWorkspace(props: Props) {
         {p === 'scan' ? (
           <ScanToPdfPanel onStatus={setStatus} onError={setError} />
         ) : p === 'text-to-pdf' ? (
-          <textarea rows={9} value={plainInput} onChange={(e) => setPlainInput(e.target.value)} className="cq-well w-full rounded-xl p-3 font-mono" />
+          <textarea rows={9} value={plainInput} onChange={(e) => setPlainInput(e.target.value)} aria-label="Document source text" className="cq-well w-full rounded-xl p-3 font-mono" />
         ) : (
           <div
             onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
@@ -577,9 +660,9 @@ export default function PdfStudioWorkspace(props: Props) {
               <li key={`${f.name}-${i}`} className="cq-well flex items-center justify-between gap-2 rounded-lg px-3 py-2">
                 <span className="truncate font-semibold">{f.name} <span className="cq-text-dim font-mono">({f.pages}p · {formatBytes(f.bytes.byteLength)})</span></span>
                 <div className="flex gap-1">
-                  {i > 0 && <button type="button" onClick={() => setFiles((prev) => { const n = [...prev]; [n[i - 1], n[i]] = [n[i]!, n[i - 1]!]; return n; })} aria-label="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>}
-                  {i < files.length - 1 && <button type="button" onClick={() => setFiles((prev) => { const n = [...prev]; [n[i + 1], n[i]] = [n[i]!, n[i + 1]!]; return n; })} aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></button>}
-                  <button type="button" onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))} aria-label="Remove"><Trash2 className="h-3.5 w-3.5" /></button>
+                  {i > 0 && <button type="button" className="flex h-7 w-7 items-center justify-center rounded hover:opacity-75" onClick={() => setFiles((prev) => { const n = [...prev]; [n[i - 1], n[i]] = [n[i]!, n[i - 1]!]; return n; })} aria-label="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>}
+                  {i < files.length - 1 && <button type="button" className="flex h-7 w-7 items-center justify-center rounded hover:opacity-75" onClick={() => setFiles((prev) => { const n = [...prev]; [n[i + 1], n[i]] = [n[i]!, n[i + 1]!]; return n; })} aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></button>}
+                  <button type="button" className="flex h-7 w-7 items-center justify-center rounded hover:opacity-75" onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))} aria-label="Remove"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               </li>
             ))}
@@ -589,7 +672,7 @@ export default function PdfStudioWorkspace(props: Props) {
         {(p === 'edit' || p === 'redact') && files[0] !== undefined && (
           <PdfCanvasEditor
             mode={p}
-            file={{ name: files[0].name, bytes: files[0].bytes }}
+            file={files[0]}
             onStatus={setStatus}
             onError={setError}
           />
@@ -597,7 +680,7 @@ export default function PdfStudioWorkspace(props: Props) {
 
         {p === 'forms' && files[0] !== undefined && (
           <PdfFormsEditor
-            file={{ name: files[0].name, bytes: files[0].bytes }}
+            file={files[0]}
             onStatus={setStatus}
             onError={setError}
           />
@@ -606,31 +689,31 @@ export default function PdfStudioWorkspace(props: Props) {
         {p !== 'scan' && !(p === 'edit' || p === 'redact' || p === 'forms') && (
         <div className="flex flex-wrap items-center gap-3">
           {(p === 'split' || p === 'delete' || p === 'reorder') && (
-            <input type="text" value={rangeSpec} onChange={(e) => setRangeSpec(e.target.value)} placeholder="e.g. 1-3, 5" className="cq-well w-40 rounded-lg px-3 py-2 font-mono" />
+            <input type="text" value={rangeSpec} onChange={(e) => setRangeSpec(e.target.value)} aria-label="Page range selection" placeholder="e.g. 1-3, 5" className="cq-well w-40 rounded-lg px-3 py-2 font-mono" />
           )}
           {p === 'odd-even' && (
-            <select value={oddEven} onChange={(e) => setOddEven(e.target.value as 'odd' | 'even')} className="cq-well rounded-lg px-3 py-2">
+            <select value={oddEven} onChange={(e) => setOddEven(e.target.value as 'odd' | 'even')} aria-label="Odd or even pages" className="cq-well rounded-lg px-3 py-2">
               <option value="odd">Odd pages (1,3,5…)</option>
               <option value="even">Even pages (2,4,6…)</option>
             </select>
           )}
           {p === 'rotate' && (
-            <select value={rotateDeg} onChange={(e) => setRotateDeg(Number(e.target.value) as 90 | 180 | 270)} className="cq-well rounded-lg px-3 py-2">
+            <select value={rotateDeg} onChange={(e) => setRotateDeg(Number(e.target.value) as 90 | 180 | 270)} aria-label="Rotation angle" className="cq-well rounded-lg px-3 py-2">
               <option value={90}>90° CW</option>
               <option value={180}>180°</option>
               <option value={270}>270° CW</option>
             </select>
           )}
           {p === 'resize' && (
-            <select value={paperSize} onChange={(e) => setPaperSize(e.target.value as 'A4' | 'Letter' | 'Legal')} className="cq-well rounded-lg px-3 py-2">
+            <select value={paperSize} onChange={(e) => setPaperSize(e.target.value as 'A4' | 'Letter' | 'Legal')} aria-label="Target paper size" className="cq-well rounded-lg px-3 py-2">
               <option>A4</option><option>Letter</option><option>Legal</option>
             </select>
           )}
           {(p === 'watermark' || p === 'header-footer' || p === 'bates' || p === 'date-stamp' || p === 'sign') && (
-            <input type="text" value={stampText} onChange={(e) => setStampText(e.target.value)} placeholder="Stamp / prefix / signer" className="cq-well w-52 rounded-lg px-3 py-2" />
+            <input type="text" value={stampText} onChange={(e) => setStampText(e.target.value)} aria-label="Stamp, prefix, or signer name" placeholder="Stamp / prefix / signer" className="cq-well w-52 rounded-lg px-3 py-2" />
           )}
           {(p === 'encrypt' || p === 'unlock') && (
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={p === 'unlock' ? 'Current PDF password (cleared on submit)' : 'AES-256 password (cleared on submit)'} className="cq-well w-64 rounded-lg px-3 py-2" />
+            <input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} aria-label="PDF password" placeholder={p === 'unlock' ? 'Current PDF password (cleared on submit)' : 'AES-256 password (cleared on submit)'} className="cq-well w-64 rounded-lg px-3 py-2" />
           )}
           <button type="button" disabled={busy} onClick={() => void runAction()} className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-semibold">
             <Download className="h-3.5 w-3.5" /> {busy ? 'Working…' : `Run ${tool.name}`}

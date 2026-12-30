@@ -56,7 +56,7 @@ export function ChroniqTopNav(props: ChroniqTopNavProps) {
           onClick={() => props.onSelectTab('home')}
           data-testid="nav-brand"
           aria-label="Chroniq home"
-          className="flex shrink-0 items-center rounded-lg py-1 pr-1 whitespace-nowrap"
+          className="flex shrink-0 items-center rounded-lg py-1 pe-1 whitespace-nowrap"
         >
           <ChroniqLogo />
         </button>

@@ -151,10 +151,23 @@ export function StudioWorkbench({ initialTab = 'har', volatileRamOnly }: StudioW
     );
   };
 
-  const handlePdfAction = async (file: File, mode: 'inspect' | 'encrypt' | 'sign'): Promise<void> => {
+  const handlePdfAction = async (file: File, mode: 'inspect' | 'scrub' | 'encrypt' | 'sign'): Promise<void> => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (mode === 'inspect') {
       await runZoneB('forensics', 'forensics.pdf.inspect', bytes, file.name, 'application/pdf');
+    } else if (mode === 'scrub') {
+      const base = import.meta.env.BASE_URL || '/';
+      let wasmBinary: ArrayBuffer | undefined;
+      try {
+        const wr = await fetch(`${base}wasm/pdf/qpdf.wasm`);
+        if (wr.ok) wasmBinary = await wr.arrayBuffer();
+      } catch { /* pdf-lib deep scrub still runs */ }
+      const res = await runZoneB('pdf-ooxml', 'pdf.scrub.deep', bytes, file.name, 'application/pdf', wasmBinary ? { wasmBinary } : {});
+      if (res?.output.buffer) {
+        const url = URL.createObjectURL(new Blob([res.output.buffer], { type: 'application/pdf' }));
+        const a = document.createElement('a'); a.href = url; a.download = res.output.filename; a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
     } else if (mode === 'encrypt') {
       const pw = pdfPassword;
       setPdfPassword('');
@@ -317,6 +330,8 @@ export function StudioWorkbench({ initialTab = 'har', volatileRamOnly }: StudioW
             </p>
             <input
               type="password"
+              autoComplete="off"
+              aria-label="PDF AES-256 password"
               value={pdfPassword}
               onChange={(e) => setPdfPassword(e.target.value)}
               placeholder="AES-256 password (cleared immediately on submit)"
@@ -332,6 +347,19 @@ export function StudioWorkbench({ initialTab = 'har', volatileRamOnly }: StudioW
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (f) void handlePdfAction(f, 'inspect');
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <label className="wb-surface-muted inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 font-semibold">
+                <span>Scrub &amp; Download PDF</span>
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handlePdfAction(f, 'scrub');
                     e.target.value = '';
                   }}
                 />

@@ -76,11 +76,16 @@ describe('Compression & Native OOXML Studio', () => {
     expect(unpacked['xl/media/image1.png']?.byteLength).toBe(64);
   });
 
-  it('rejects ZIP bombs exceeding the configured decompressed RAM guard', () => {
+  it('rejects ZIP bombs exceeding the configured decompressed RAM guard and >250x ratio guard', () => {
     const big = new Uint8Array(200_000).fill(0x41);
-    const zipped = zipSync({ 'bomb.txt': big }, { level: 9 });
-    expect(() => safeUnzip(zipped, 50_000)).toThrow(/RAM guard|exceeds/);
-    const ok = safeUnzip(zipped, 500_000);
+    const zippedBomb = zipSync({ 'bomb.txt': big }, { level: 9 });
+    expect(() => safeUnzip(zippedBomb, 50_000)).toThrow(/RAM guard|exceeds|ratio/);
+    expect(() => safeUnzip(zippedBomb, 500_000)).toThrow(/ratio/i);
+
+    const normal = new Uint8Array(100_000).fill(0x42);
+    const zippedLowRatio = zipSync({ 'data.bin': normal }, { level: 0 });
+    expect(() => safeUnzip(zippedLowRatio, 50_000)).toThrow(/RAM guard|exceeds/);
+    const ok = safeUnzip(zippedLowRatio, 500_000);
     expect(() => assertUnzippedTotalBytes(ok, 50_000)).toThrow(/RAM guard/);
   });
 

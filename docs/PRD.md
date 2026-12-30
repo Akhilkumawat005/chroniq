@@ -1,8 +1,8 @@
 # Product Requirements Document (PRD) — Chroniq Local-First Browser Workstation
 
-> **Status:** Implemented (v0.1.0 — 572 utilities across 12 families)  
-> **Companion Documents:** `AGENTS.md`, `.agents/rules/security-and-wasm.md`, `docs/PHASES.md`, `docs/architecture.md`, `docs/LICENSES.md`  
-> **Scope:** Hardened, composable, zero-upload browser workstation projecting shared worker-isolated core engines into 572 interactive utilities and 36+ preset routes.
+> **Status:** Implemented (v0.1.0 — 575 utilities across 12 families, 35 presets)  
+> **Companion Documents:** `AGENTS.md`, `.agents/rules/security-and-wasm.md`, `docs/PHASES.md`, `docs/architecture.md`, `docs/LICENSES.md`, `docs/traceability.md`  
+> **Scope:** Hardened, composable, zero-upload browser workstation projecting shared worker-isolated core engines into 575 interactive utilities and 35 preset routes (6 engine-only routes marked `library-only`).
 
 ---
 

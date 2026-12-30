@@ -1,5 +1,5 @@
 import { Copy } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   cborToJson,
   decodeProtobufWire,
@@ -100,8 +100,46 @@ export default function DeveloperWorkspace(props: Props) {
   const [binFmt, setBinFmt] = useState<'msgpack' | 'cbor'>('msgpack');
   const [jwtSecret, setJwtSecret] = useState('local-dev-secret-change-me');
   const [jwtSigned, setJwtSigned] = useState('');
+  const [regexOut, setRegexOut] = useState('');
   const [status, setStatus] = useState('Ready — strictly local');
   const [copied, setCopied] = useState(false);
+  const regexSeqRef = useRef(0);
+
+  // Offload user regex evaluation to a killable worker with a 500 ms ReDoS timeout ceiling.
+  useEffect(() => {
+    if (p !== 'regex') return;
+    const seq = ++regexSeqRef.current;
+    let settled = false;
+    const worker = new Worker(new URL('../../workers/regex.worker.ts', import.meta.url), { type: 'module' });
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      worker.terminate();
+      if (regexSeqRef.current === seq) {
+        setRegexOut('Error: Regex execution timed out after 500 ms (possible catastrophic backtracking / ReDoS).');
+      }
+    }, 500);
+    worker.onmessage = (ev: MessageEvent<{ id: number; output: string }>) => {
+      if (settled || ev.data.id !== seq) return;
+      settled = true;
+      window.clearTimeout(timer);
+      worker.terminate();
+      setRegexOut(ev.data.output);
+    };
+    worker.onerror = (ev) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      worker.terminate();
+      setRegexOut(`Error: ${ev.message || 'Regex worker failed.'}`);
+    };
+    worker.postMessage({ id: seq, pattern, input });
+    return () => {
+      settled = true;
+      window.clearTimeout(timer);
+      worker.terminate();
+    };
+  }, [p, pattern, input]);
 
   const output = useMemo((): string => {
     try {
@@ -144,11 +182,7 @@ export default function DeveloperWorkspace(props: Props) {
           const exp = typeof pay.exp === 'number' ? new Date(pay.exp * 1000).toISOString() : 'none';
           return JSON.stringify({ header: hdr, payload: pay, expiresAt: exp, expired: typeof pay.exp === 'number' ? pay.exp * 1000 < Date.now() : false }, null, 2);
         }
-        case 'regex': {
-          const re = new RegExp(pattern, 'g');
-          const matches = Array.from(input.matchAll(re)).map((m, i) => `#${i + 1} @${m.index}: "${m[0]}"`);
-          return matches.length > 0 ? matches.join('\n') : 'No matches found.';
-        }
+        case 'regex': return regexOut || 'Evaluating in worker…';
         case 'regex-esc': return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         case 'regex-lib': return REGEX_LIB.map(([name, re]) => `${name}:\n  ${re}`).join('\n\n');
         case 'html-fmt': return formatXml(input);
@@ -208,7 +242,7 @@ export default function DeveloperWorkspace(props: Props) {
     } catch (err) {
       return `Error: ${err instanceof Error ? err.message : String(err)}`;
     }
-  }, [p, input, pattern, ipStr, cidrLen, chmodVal, cronVal, semverVal, commitType, commitScope, curlTarget, binFmt, tool.slug]);
+  }, [p, input, regexOut, ipStr, cidrLen, chmodVal, cronVal, semverVal, commitType, commitScope, curlTarget, binFmt, tool.slug]);
 
   const signJwtHs256 = async (): Promise<void> => {
     try {

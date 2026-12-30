@@ -111,7 +111,7 @@ export function P2pDropDrawer({ open, onClose }: P2pDropDrawerProps) {
             onClick={() => { setPlaying(false); setMode('plain'); }}
             className={`rounded-lg px-2 py-2 text-[11px] font-medium ${mode === 'plain' ? 'wb-accent' : 'wb-surface-muted'}`}
           >
-            <QrCode className="mr-1 inline h-3.5 w-3.5" />
+            <QrCode className="me-1 inline h-3.5 w-3.5" />
             Text / Link
           </button>
           <button

@@ -13,15 +13,22 @@ const ALLOWED_URL_PREFIXES = [
   'http://www.w3.org/1999/xhtml',
   'http://www.w3.org/1998/Math/MathML',
   'http://www.w3.org/XML/1998/namespace',
-  'http://schemas.openxmlformats.org/',
-  'http://127.0.0.1',
-  'http://localhost',
-  'https://localhost'
+  'http://schemas.openxmlformats.org/'
 ];
 
-// Non-fetchable spec identifier literals emitted inside bundled third-party dist artifacts
-// (React error doc strings, Zod JSON-Schema $schema identifiers, Zod IPv6 URL validator template).
-// Runtime network/tag references are NEVER allowlisted.
+function isAllowedLoopbackUrl(rawUrl) {
+  if (/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\$\{[A-Za-z0-9_]+\})?(?:\/|$)/.test(rawUrl)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
+  } catch {
+    return false;
+  }
+}
+
 const ALLOWED_DIST_SPEC_LITERALS = new Set([
   'https://json-schema.org/draft/2020-12/schema',
   'http://json-schema.org/draft-07/schema#',
@@ -32,6 +39,7 @@ const ALLOWED_DIST_VENDOR_LITERALS = new Set([
   'https://github.com/Hopding/pdf-lib',
   'https://pdfsmaller.com',
   'https://pdfsmaller.com/protect-pdf',
+  // Upstream duckdb-wasm vendor worker JS embeds this literal comment/banner string with trailing brace.
   'https://github.com/emn178/js-sha256}',
   'http://www.apache.org/licenses/LICENSE-2.0',
   'http://${e}',
@@ -46,6 +54,51 @@ const ALLOWED_DIST_XMLNS_PREFIXES = [
   'http://ns.adobe.com/'
 ];
 const ALLOWED_DIST_ERROR_DOC_HOSTS = new Set(['react.dev', 'fb.me']);
+
+/**
+ * Quote-aware JS/TS comment stripper so `/*` inside string literals (e.g. `accept="image/*"`)
+ * NEVER hides code after it from static security checks.
+ */
+function stripCommentsQuoteAware(code) {
+  let out = '';
+  let i = 0;
+  let quote = '';
+  while (i < code.length) {
+    const ch = code[i];
+    const next = code[i + 1];
+    if (quote !== '') {
+      out += ch;
+      if (ch === '\\' && next !== undefined) {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = '';
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      const end = code.indexOf('*/', i + 2);
+      i = end === -1 ? code.length : end + 2;
+      out += ' ';
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      const nl = code.indexOf('\n', i + 2);
+      i = nl === -1 ? code.length : nl;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
 
 function walk(dir, results = []) {
   if (!fs.existsSync(dir)) return results;
@@ -95,13 +148,14 @@ export function auditWorkspace(targetRoot = rootDir) {
     }
   }
 
-  // 2. Scan source files and built dist/ output.
+  // 2. Scan source files, scripts (excluding audit-static.mjs itself), and built dist/ output.
   const scanDirs = [
     path.join(targetRoot, 'apps/web/src'),
     path.join(targetRoot, 'apps/web/scripts'),
     path.join(targetRoot, 'apps/web/public'),
     path.join(targetRoot, 'apps/web/dist'),
     path.join(targetRoot, 'dist-airgap'),
+    path.join(targetRoot, 'scripts'),
     path.join(targetRoot, 'packages/core/src'),
     path.join(targetRoot, 'packages/engines/compress/src'),
     path.join(targetRoot, 'packages/engines/pdf-compliance/src'),
@@ -115,12 +169,13 @@ export function auditWorkspace(targetRoot = rootDir) {
     path.join(targetRoot, 'packages/plugin-sdk/src'),
     path.join(targetRoot, 'packages/mcp-cli/src')
   ];
-  const explicitHtmlFiles = [
+  const explicitFiles = [
     path.join(targetRoot, 'apps/web/index.html'),
-    path.join(targetRoot, 'apps/web/isolate.html')
+    path.join(targetRoot, 'apps/web/isolate.html'),
+    path.join(targetRoot, 'apps/web/vite.config.ts')
   ].filter((f) => fs.existsSync(f));
 
-  const files = [...explicitHtmlFiles];
+  const files = [...explicitFiles];
   for (const d of scanDirs) {
     walk(d, files);
   }
@@ -130,12 +185,13 @@ export function auditWorkspace(targetRoot = rootDir) {
     if (seen.has(file)) continue;
     seen.add(file);
     const rel = path.relative(targetRoot, file);
+    if (rel.replace(/\\/g, '/') === 'scripts/audit-static.mjs') continue;
     const isDist = rel.includes(`${path.sep}dist${path.sep}`) || rel.startsWith(`dist-airgap${path.sep}`);
     const isVendorAsset = isDist || rel.includes(`${path.sep}public${path.sep}wasm${path.sep}`);
     const ext = path.extname(file).toLowerCase();
     const content = fs.readFileSync(file, 'utf8');
 
-    // 2a. Zero inline <script> tags in HTML files.
+    // 2a. Zero inline <script> tags, inline event handlers, and external/protocol-relative HTML asset refs.
     if (ext === '.html') {
       const scriptTagRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
       let match;
@@ -143,21 +199,28 @@ export function auditWorkspace(targetRoot = rootDir) {
         const attrs = match[1] ?? '';
         const body = (match[2] ?? '').trim();
         const hasSrc = /\bsrc\s*=/i.test(attrs);
-        if (!hasSrc || body.length > 0) {
+        const hasInlineHandler = /\bon[a-z]+\s*=/i.test(attrs);
+        if (!hasSrc || body.length > 0 || hasInlineHandler) {
           findings.push({
             rule: 'inline-script',
             file: rel,
-            detail: `Inline <script> detected (hasSrc=${hasSrc}, bodyLen=${body.length})`
+            detail: `Inline <script> or inline handler detected (hasSrc=${hasSrc}, bodyLen=${body.length}, on*=${hasInlineHandler})`
           });
         }
       }
-      // Enforce no forbidden external <script>/<link>/<iframe> tags.
-      const extTagRe = /<(?:script|link|img|iframe)\b[^>]*\b(?:src|href)\s*=\s*["']https?:\/\//gi;
+      if (/<[a-z][^>]*\bon[a-z]+\s*=/i.test(content)) {
+        findings.push({
+          rule: 'inline-script',
+          file: rel,
+          detail: 'Inline HTML on*= event handler detected'
+        });
+      }
+      const extTagRe = /<(?:script|link|img|iframe|object|embed|video|audio|source|form|base|meta)\b[^>]*\b(?:src|href|action|poster|data|srcset)\s*=\s*(?:["']\s*(?:https?:)?\/\/|(?:https?:)?\/\/)|<meta\b[^>]*\bcontent\s*=\s*["'][^"']*url\s*=\s*(?:https?:)?\/\//gi;
       if (extTagRe.test(content)) {
         findings.push({
           rule: 'external-url',
           file: rel,
-          detail: 'HTML tag references an external http(s):// asset'
+          detail: 'HTML tag references an external or protocol-relative URL'
         });
       }
     }
@@ -175,37 +238,79 @@ export function auditWorkspace(targetRoot = rootDir) {
       });
     }
 
-    // 2c. Zero User-Agent sniffing & forbidden unsafe DOM/network/sandbox sinks in first-party source code.
+    // 2c. Zero User-Agent sniffing & forbidden unsafe DOM/network/sandbox/eval/storage sinks in first-party source code.
     if (!isVendorAsset && (ext === '.ts' || ext === '.tsx' || ext === '.js' || ext === '.mjs')) {
-      if (/\bnavigator\.userAgent\b/.test(content) || /\bnavigator\.vendor\b/.test(content)) {
+      const codeNoComments = stripCommentsQuoteAware(content);
+      if (/\bnavigator\.userAgent\b/.test(codeNoComments) || /\bnavigator\.vendor\b/.test(codeNoComments)) {
         findings.push({
           rule: 'ua-sniff',
           file: rel,
           detail: 'User-Agent sniffing is forbidden; use runtime capability probes'
         });
       }
-      if (/\bdangerouslySetInnerHTML\b/.test(content) || /\.innerHTML\s*=/.test(content) || /\.outerHTML\s*=/.test(content) || /\bdocument\.write\s*\(/.test(content)) {
+      if (
+        /\bdangerouslySetInnerHTML\b/.test(codeNoComments) ||
+        /\.innerHTML\s*=/.test(codeNoComments) ||
+        /\.outerHTML\s*=/.test(codeNoComments) ||
+        /\bdocument\.write\s*\(/.test(codeNoComments)
+      ) {
         findings.push({
           rule: 'unsafe-dom-sink',
           file: rel,
           detail: 'Forbidden unsafe HTML sink (dangerouslySetInnerHTML / innerHTML / outerHTML / document.write)'
         });
       }
-      if (/\bnavigator\.sendBeacon\s*\(/.test(content) || /\bnew\s+XMLHttpRequest\b/.test(content)) {
+      if (/\bnavigator\.sendBeacon\s*\(/.test(codeNoComments) || /\bnew\s+XMLHttpRequest\b/.test(codeNoComments)) {
         findings.push({
           rule: 'unsafe-network-api',
           file: rel,
           detail: 'Forbidden sendBeacon or XMLHttpRequest usage'
         });
       }
-      if (ext === '.tsx' && /\bstyle=\{\{?/.test(content)) {
+      // Flag eval(), bracket ['eval'], and new/bare Function() (allowing prose like "zero eval()").
+      if (
+        /(?<!zero\s)(?<!no\s)(?<!without\s)(?<!never\s)\beval\s*\(/i.test(codeNoComments) ||
+        /\[\s*['"`]eval['"`]\s*\]/.test(codeNoComments) ||
+        /(?:\bnew\s+)?(?<!function\s)\bFunction\s*\(/.test(codeNoComments)
+      ) {
+        findings.push({
+          rule: 'dynamic-eval',
+          file: rel,
+          detail: 'Forbidden eval(), bracket eval lookup, or Function() constructor under strict CSP'
+        });
+      }
+      const isStorageCore = rel.replace(/\\/g, '/').startsWith('packages/core/src/storage/');
+      if (
+        !isStorageCore &&
+        (/\blocalStorage\.(?:setItem|removeItem|clear)\s*\(/.test(codeNoComments) ||
+          /\blocalStorage\[\s*[^\]]+\s*\]\s*=/.test(codeNoComments) ||
+          /\blocalStorage\.(?!getItem\b|length\b|key\b)[A-Za-z_$][\w$]*\s*=/.test(codeNoComments))
+      ) {
+        findings.push({
+          rule: 'storage-bypass',
+          file: rel,
+          detail: 'Direct localStorage write bypasses DualModeStorageManager volatile guard'
+        });
+      }
+      if (
+        /[A-Za-z]:[\\/]+Users[\\/]+[^\\/"'\s]+/.test(content) ||
+        /\/Users\/[A-Za-z0-9._-]+\//.test(content) ||
+        /\/home\/[A-Za-z0-9._-]+\//.test(content)
+      ) {
+        findings.push({
+          rule: 'local-path-leak',
+          file: rel,
+          detail: 'Absolute local user directory path detected in source code'
+        });
+      }
+      if (ext === '.tsx' && /\bstyle=\{\{?/.test(codeNoComments)) {
         findings.push({
           rule: 'inline-style',
           file: rel,
           detail: 'Inline style= attribute is forbidden under strict CSP style-src self'
         });
       }
-      if (ext === '.tsx' && /\ballow-same-origin\b/.test(content)) {
+      if (ext === '.tsx' && /\ballow-same-origin\b/.test(codeNoComments)) {
         findings.push({
           rule: 'unsafe-sandbox',
           file: rel,
@@ -214,17 +319,19 @@ export function auditWorkspace(targetRoot = rootDir) {
       }
     }
 
-    // 2d. Zero runtime outbound network calls anywhere (including prebuilt WASM worker JS).
+    // 2d. Zero runtime outbound network calls anywhere (including protocol-relative // refs).
     if (
-      /\bfetch\s*\(\s*["'`]https?:\/\//i.test(content) ||
-      /\bnew\s+WebSocket\s*\(\s*["'`]wss?:\/\//i.test(content) ||
-      /\bnew\s+EventSource\s*\(\s*["'`]https?:\/\//i.test(content) ||
-      /\bimport\s*\(\s*["'`]https?:\/\//i.test(content)
+      /\bfetch\s*\(\s*["'`]\s*(?:https?:)?\/\//i.test(content) ||
+      /\bnew\s+WebSocket\s*\(\s*["'`]\s*(?:wss?:)?\/\//i.test(content) ||
+      /\bnew\s+EventSource\s*\(\s*["'`]\s*(?:https?:)?\/\//i.test(content) ||
+      /\bimport\s*\(\s*["'`]\s*(?:https?:)?\/\//i.test(content) ||
+      /\burl\s*\(\s*["']?\s*(?:https?:)?\/\//i.test(ext === '.css' ? content.replace(/\/\*[\s\S]*?\*\//g, '') : content) ||
+      (ext === '.css' && /@import\s+["']\s*(?:https?:)?\/\//i.test(content.replace(/\/\*[\s\S]*?\*\//g, '')))
     ) {
       findings.push({
         rule: 'external-url',
         file: rel,
-        detail: 'Forbidden runtime network call to external URL'
+        detail: 'Forbidden runtime network call or CSS url() to external/protocol-relative URL'
       });
     }
 
@@ -235,6 +342,7 @@ export function auditWorkspace(targetRoot = rootDir) {
     while ((urlMatch = urlRe.exec(scanText)) !== null) {
       const url = urlMatch[0];
       if (ALLOWED_URL_PREFIXES.some((prefix) => url.startsWith(prefix))) continue;
+      if (isAllowedLoopbackUrl(url)) continue;
       if (isVendorAsset) {
         if (ALLOWED_DIST_SPEC_LITERALS.has(url)) continue;
         if (ALLOWED_DIST_VENDOR_LITERALS.has(url)) continue;

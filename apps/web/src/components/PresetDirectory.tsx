@@ -105,7 +105,7 @@ export function PresetDirectory({ onLaunchPreset }: PresetDirectoryProps) {
                 data-testid={`launch-preset-${preset.slug}`}
                 className="wb-accent-soft inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium"
               >
-                <span>{preset.status === 'ready' ? 'Open Studio' : 'Opt-in AI'}</span>
+                <span>{preset.status === 'ready' ? 'Open Studio' : preset.status === 'library-only' ? 'Engine Info' : 'Opt-in AI'}</span>
                 <ArrowRight className="h-3 w-3" />
               </button>
             </div>

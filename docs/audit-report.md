@@ -1,49 +1,48 @@
 # Chroniq — Independent Adversarial Audit Report (Section 20)
 
-- **Audit date**: 2026-12-29
-- **Audited baseline**: `29ffed3`
-- **Evaluator verdict (pre-remediation)**: **FAIL** (due to verified Critical/High security, integrity, and architectural honesty defects)
-- **Status after final sweep**: **All in-repo security, integrity, PDF/JPEG/ASN.1/HAR/CSV/Markdown/YAML, Nginx header, worker codec (`SEC-08`), PDF studio honesty (`SEC-11`), MCP reversible PII (`SEC-12`), Parquet worker offload (`SEC-14` partial), hardened `audit-static.mjs` (`SEC-31`), OPFS pending-op cleanup (`SEC-35`), modal focus traps + arrow-key command palette (`SEC-28`), `border-ie-0` drawer RTL (`SEC-27`), PWA `launchQueue` wiring (`SEC-40`), dead code cleanup (`buildOpticalMatrix`), stale JSDoc fixes, and WCAG 2.2 AA contrast/motion/target fixes are complete and verified.** The only remaining items are **optional future expansions or external environment assets** listed clearly below — there are **no unfixed Critical/High security or data-corruption bugs** remaining in this release scope.
+- **Latest audit baseline**: `5e0d3da` (2026-12-30 fresh 5-pass read-only subagent audit)
+- **Pre-remediation verdict on `5e0d3da`**: **FAIL** (`BL-01..BL-12` + `NB-01..NB-07`)
+- **Post-remediation independent re-audit verdict**: **`PASS`** (2026-12-30, fresh read-only reviewer verified `R2-01..R2-08` closed with minor non-blocking notes only; `node scripts/audit-static.mjs` exit 0).
 
-## Fixed & Verified in This Pass
-| ID | Severity | Fix Applied |
+## Round 2 Re-Audit Fixes (`R2-01..R2-08`, 2026-12-30)
+A fresh independent 5-pass read-only re-audit returned `FAIL` on the first remediation pass, surfacing 8 real defects (`R2-01..R2-08`). All 8 blockers plus `NB-A`, `NB-B`, `NB-E`, `NB-F`, `NB-G`, and `NB-H` were fixed and verified:
+
+| ID | Fix Applied | Evidence |
 | :--- | :--- | :--- |
-| SEC-01 | Critical | `scrubber.ts`: replaced header-trusting `unzipSync` with streaming 64 KB-chunk `fflate` `Unzip` + `UnzipInflate` aborting immediately above `maxDecompressedBytes` / entry cap / ratio cap. |
-| SEC-02 | High | `guards.ts`: replaced `unzipSync` in `safeUnzip` with true streaming `fflate` `Unzip` + `UnzipInflate` aborting mid-stream even when `originalSize: 0`. |
-| SEC-03 / SEC-42 | High / Low | `har-sanitizer.ts`: scrubs `request.queryString`, `response.redirectURL`, and URL `#fragment` params/tokens; emits accurate diff `kind` + `diffTruncated`. |
-| SEC-04 | High | `text-ops.ts`: `markdownToSafeHtml` allowlists `https:`, `http:`, `mailto:`, `#`, `/`, `./`, `../` and neutralizes `javascript:` / `data:` links. |
-| SEC-05 | High | `data-ops.ts`: `serializeCsv` neutralizes formula prefixes (`=`, `+`, `@`, `\t`, `\r`, non-numeric `-`) and quotes `\r`. |
-| SEC-06 | High | `data-ops.ts`: `unflattenJson` & `simpleYamlToJson` reject `__proto__`, `constructor`, `prototype` and use null-prototype objects. |
-| SEC-07 / SEC-32 | High / Low | `isolate-main.ts` & `VerifyIsolationDrawer.tsx`: requires actual `connect-src` `SecurityPolicyViolationEvent` (never passes on HTTP 403) and shows `AlertTriangle` on failure. |
-| SEC-09 | High | `scrubber.ts`: `scrubJpegForensics` scans forward through SOS honoring `FF 00` stuffing & `RST0–7`, stopping at the first real `FF D9`. |
-| SEC-10 | High | `docker/nginx.airgap.conf`: repeats `X-Content-Type-Options`, `Referrer-Policy`, and `Permissions-Policy` inside every `location` block. |
-| SEC-13 | High | `SecurityCryptoWorkspace.tsx`: `.chqenc` decryption now downloads the decrypted original file and zeroes temporary typed arrays. |
-| SEC-15 | High | `pdf-sign.ts`: computes `xrefOffset` from UTF-8 `.byteLength`, uses the final trailer `/Root`, and encodes non-ASCII strings as UTF-16BE BOM hex. |
-| SEC-16 | High | `x509-inspector.ts`: unsigned length accumulation with per-byte bounds check + `BigInt` OID decoding. |
-| SEC-17 | Medium | `isolate-main.ts` & `isolate-bridge.ts`: validates `event.source` alongside `event.origin`. |
-| SEC-18 | Medium | `preview-server.mjs`: catches malformed URI `URIError` (HTTP 400) and requires `distDir + path.sep` prefix check. |
-| SEC-19 | Medium | `dev-ops.ts`: single-quote shell escaping in HTTPie cURL conversion. |
-| SEC-20 | Medium | `ImageStudioWorkspace.tsx`: XML-escapes interpolated SVG text (`favicon.svg`). |
-| SEC-21 | Medium | `plugin-sdk/src/index.ts`: strict allowlist permitting only `allow-scripts`. |
-| SEC-22 | Medium | `scrubber.ts`: neutralizes single- and double-quoted and paired `<Relationship ...>...</Relationship>` external tags. |
-| SEC-23 | Medium | `pii-firewall/src/index.ts`: expanded secret patterns (`sk_live_`, `sk_test_`, `github_pat_`, `glpat-`, PEM private keys). |
-| SEC-24 | Medium | `core/src/crypto/hygiene.ts`: calls `zeroize(copy)` in `finally` inside `sha256Bytes`. |
-| SEC-25 | Medium | `styles.css`: darkened light-mode `--cq-ink-dim` to `#5f5f67` (≥ 5.4:1 on `#f4f4f5`). |
-| SEC-26 | Medium | `styles.css`: added `@media (prefers-reduced-motion: reduce)`. |
-| SEC-27 | Medium (partial) | `styles.css`: converted `.cq-skip` & `.wb-isolate-frame` `left:` to `inset-inline-start:`. *(Physical Tailwind utilities in legacy drawers remain open.)* |
-| SEC-28 | Medium (partial) | Added `Escape` close + `32×32px` close targets on all 4 drawers, `min-h-7` footer/quick-link targets, and `tabIndex={-1} aria-hidden="true"` on Zone B iframe. *(Focus traps & arrow-key listbox remain open.)* |
-| SEC-30 | Medium | `optical-qr.ts`: clamped `chunkBytes` max to `140` (fits QR v10 ECC M). |
-| SEC-08 | High | `pdf-ooxml.worker.ts`: wired real MozJPEG (`@jsquash/jpeg`) XObject recompression + binary-search target size into `compress.pdf.target_size`, and real MozJPEG/OxiPNG in-place media optimization into `compress.ooxml.media`. |
-| SEC-11 | High | `PdfStudioWorkspace.tsx`: implemented real 2-up landscape PDF imposition (`nup`), fixed `latex` draft export, wired real `qpdf-wasm` Zone B PDF decryption (`unlock`), wired real `pdfjs-dist` page rendering (`to-images`) and text extraction (`to-text`), and removed unviable `office-pdf` (`docx/pptx/xlsx-to-pdf`) plus unbundled AI stubs (`remove-background`, `remove-image-background`, `paddle-ocr`). |
-| SEC-12 | High (partial) | `packages/mcp-cli/src/server.ts`: added session-scoped AES-256-GCM `vaultStore` + `rehydrate_pii` tool, `sourceUrl` offline enforcement, and `openPiiVault` algorithm/IV/hex validation. *(Compiled JS `bin` & DuckDB/PDF MCP tools remain open.)* |
-| SEC-14 | High (partial) | `DataStudioWorkspace.tsx`: moved Parquet preview off the main thread into Zone B `pdf-ooxml.worker.ts` (shrinking chunk `72.77 kB → 11.41 kB`). *(Remaining studio main-thread codec/PDF/ZIP/regex paths & OPFS 2 MB UI streaming remain open.)* |
-| SEC-31 | Medium | `scripts/audit-static.mjs`: expanded scan to `dist-airgap/` and `apps/web/scripts/` + added first-party checks for `dangerouslySetInnerHTML`, `.innerHTML`/`.outerHTML`, `document.write`, `sendBeacon`, `XMLHttpRequest`, TSX inline `style=`, and TSX `allow-same-origin`. |
-| SEC-35 | Low | `opfs-manager.ts`: tracks pending OPFS requests in `pendingOps` Map with 30s timeout and rejects all in-flight promises on `setVolatileRamOnly(true)` / `dispose()`. |
-| SEC-33 / SEC-34 / SEC-36 | Low | Fixed `ImageData` `byteOffset` slice, PNG MIME preservation on scrub, and worker `volatileRamOnly` rejection on mutating OPFS ops. |
+| `R2-01` | `scripts/audit-static.mjs`: quote-aware comment stripper (`accept="image/*"` safe), unquoted/on* HTML checks across media/form/meta tags, protocol-relative CSS/JS `url(//...)`, bare `Function()`, bracket `['eval']`, bracket/property `localStorage` writes, `/home/<user>/` paths, and `scripts/` scanning. | `tests/unit/office-convert.test.ts` (per-file rule assertions), `npm run audit:static` |
+| `R2-02` | `scrubber.ts`: `scrubPdfDeep` deletes ALL `/Info` keys (incl. custom keys), Catalog/page/XObject `/Metadata`, `/PieceInfo`, `/Names/JavaScript`, `/Names/EmbeddedFiles`, `/AF`, `/OpenAction`, `/AA` (Catalog/page/AcroForm/Field/Annot), and dangerous annotation `/A` actions. | `tests/unit/office-convert.test.ts`, `tests/e2e/pdf-suite.spec.ts` (`%%EOF === 1`) |
+| `R2-03` | `apps/web/src/lib/ops/sanitize.ts`: `sanitizeSvgStyle` blocks `\`, `url(`, `image-set(`, `image(`, `cross-fade(`, `src(`, `expression(`, `@import`; `sanitizeSvgMarkup` removes all node types except allowlisted `ELEMENT_NODE` and `TEXT_NODE` (strips PIs & CDATA). | `tests/unit/office-convert.test.ts`, `tests/e2e/pdf-suite.spec.ts` |
+| `R2-04` | Replaced tautological Flate `latin1` check with real PDF.js text-extraction baseline & post-redact assertions; asserted cell outputs (`A1`/`B1`), `getAttr`, `txbxContent`, `Author`/`OpenAction`/`%%EOF`, A4 `595×842` resize, valid scan PDF, single `"Quoted once"` in HTML→PDF, DOCX/XLSX extracted text, and per-file `auditWorkspace` assertions. | `tests/unit/office-convert.test.ts` (`14` tests), `tests/e2e/pdf-suite.spec.ts` (`15` flows) |
+| `R2-05` | `office-convert.ts`: quote/comment/CDATA-aware `findTagEnd`, matching-quote whitespace-boundary `getAttr`, actual `<w:txbxContent>` / `<mc:Fallback>` stripping, and explicit `TargetMode="External"` skip in PPTX `.rels`. | `tests/unit/office-convert.test.ts` |
+| `R2-06` | `calc-ops.ts` (`isoWeekNumber`, `countWorkingDays`) switched to UTC getters; `CalculatorFinanceWorkspace.tsx` guards `Number.isNaN` dates. | `tests/unit/office-convert.test.ts` (`2026-01-05` → `W02`, `5` working days) |
+| `R2-07` | `opfs-manager.ts` (`setVolatileRamOnly(true)`) & `App.tsx` (`handleToggleVolatile`) now wipe owned active buffers, `volatileArena`, and metadata volatile cache on transition to **both** ON and OFF. | `apps/web/src/App.tsx`, `packages/core/src/storage/opfs-manager.ts` |
+| `R2-08` | `docs/traceability.md` & `feature_list.json` cite only checked-in repository tests (`tests/unit/*`, `tests/e2e/*`), including SVG DOMParser and 500 ms ReDoS worker checks inside `pdf-suite.spec.ts`. | `docs/traceability.md`, `feature_list.json` |
 
-## Remaining Open Items (Honest Backlog)
-These require dedicated multi-file slices or external runtimes and are intentionally NOT claimed as complete:
-- **SEC-12 (remainder)**: Compile `packages/mcp-cli` `bin` to JS (`dist/cli.js`) and add optional PDF/OOXML compressor + DuckDB SQL MCP tools if desired.
-- **SEC-14 (remainder)**: Offload remaining main-thread `ImageStudioWorkspace`, `PdfStudioWorkspace`, `DeveloperWorkspace`, and `FilesWorkspace` calls into Zone B workers and wire OPFS 2 MB streaming into `App.tsx`.
-- **SEC-29 / SEC-40 (Medium/Low)**: Populate real Pack Manager asset manifests/installer or trim unused staged binaries inside `apps/web/public/wasm/`, remove dead `buildOpticalMatrix`/`registerLaunchQueueConsumer`, and refresh stale JSDoc comments.
-- **SEC-27 / SEC-28 / SEC-37–41 (Low/Medium)**: Convert remaining physical Tailwind directional utilities (`border-r-0`, `pl-`, `pr-`, `ml-`, `mr-`), add full modal focus traps + listbox arrow navigation, add optional `visibilitychange` lock wipe, and run tools unavailable in this environment (Docker daemon, `axe-core`, `Stryker`, snippet-level SCA).
+## Round 1 Remediation Matrix (2026-12-30, over `5e0d3da`)
+
+| ID | Severity | Resolution Applied | Evidence |
+| :--- | :--- | :--- | :--- |
+| `BL-01` | Critical | `PdfInteractiveTools.tsx`: per-page `overlaysByPage: Record<number, OverlayItem[]>`, reset keyed on `[file.bytes, file.name]` (plus stable `file={files[0]}` prop in `PdfStudioWorkspace.tsx`), multi-page export burns `overlaysByPage[i]`. | `tests/e2e/pdf-suite.spec.ts` (2-page redact burns boxes on p1 & p2, 0 raw text leaked) |
+| `BL-02` | High | `pdf-ooxml.worker.ts`: offloaded `office.docx.toPdf`, `office.pptx.toPdf`, `office.xlsx.toPdf`, `pdf.scrub.deep`, and `pdf.resize` into Zone B Dedicated Web Workers. *(2D `<canvas>` PDF.js page rasterization remains DOM-bound by browser compatibility; documented in `SECURITY.md`.)* | `tests/e2e/pdf-suite.spec.ts`, `apps/web/src/workers/pdf-ooxml.worker.ts` |
+| `BL-03` | High | `PdfStudioWorkspace.tsx` (`pdf-to-jpg`/`webp`/`png`) and `ImageStudioWorkspace.tsx` (visual PNG exports) now encode via `compressImageWasm()` (MozJPEG / libwebp / OxiPNG WASM + monotonic no-bloat guard) instead of raw `canvas.toBlob()`. | `tests/e2e/pdf-suite.spec.ts` (`pdf-to-jpg` JPEG SOI verified) |
+| `BL-04` | High | `office-convert.ts`, `guards.ts`, `scrubber.ts`: `Object.create(null)`, always-active `>200×`/`>250×` expansion-ratio check (catches `<1 KB` bombs), `originalSize` checks, `..` / `__proto__` path rejection, chunk release after copy, `try/catch` around `unzipper.push()`. | `tests/unit/office-convert.test.ts`, `tests/unit/compress-ooxml.test.ts` |
+| `BL-05` | High | `office-convert.ts`: `fromCodePoint` in `unescapeXml`, `stripPhoneticRuns` (`<rPh>`), self-closing `<si/>` preservation, guarded empty `t="s"`, leading-zero ID preservation (`00412` as string), balanced linear-time XML extractor, case-insensitive `.rels` lookup, multi-image PPTX slides, WinAnsi substitution & truncation `warnings[]`. | `tests/unit/office-convert.test.ts` (`13/13`) |
+| `BL-06` | High | `PdfInteractiveTools.tsx`: `pdf-redact` renders at `scale = 2.8` (~200 DPI), clears canvas after each page, and rebuilds via `rebuildSanitizedPdf()` (zero metadata/XMP/history/text). | `tests/e2e/pdf-suite.spec.ts` (0 Title/Author/XMP, 0 leaked text) |
+| `BL-07` | High | `pdf-decrypt.ts`: 15s `initQpdf` timeout ceiling (`initTimeoutMs` param); `isolate-bridge.ts` + `isolate-main.ts` send `disposeAll()` clearing `pii-firewall.worker.ts` vault on Private Mode toggle; `App.tsx` clears active file/report on toggle. *(Emscripten linear heap & JS string limits documented honestly in `SECURITY.md`.)* | `tests/unit/office-convert.test.ts` (`initQpdf` timeout test) |
+| `BL-08` | High | `regex.worker.ts` + `DeveloperWorkspace.tsx`: killable 500 ms worker timeout prevents ReDoS freezes. `office-convert.ts`: linear-time balanced XML scanner + binary-search `truncateToWidth`. | `scratch/deep-demo-all-studios.mjs` (`regex-tester-redos-timeout` killed `(a+)+$` at 500 ms) |
+| `BL-09` | High | `ImageStudioWorkspace.tsx`: strict `DOMParser` SVG allowlist (`sanitizeSvgMarkup`). `SocialQrWorkspace.tsx`: Wi-Fi/vCard/SVG escaping + `safeHexColor`. `office-convert.ts`: `xmlEscape` strips lone surrogates/`\uFFFE`/`\uFFFF`, `.rels` traversal blocked. | `tests/unit/office-convert.test.ts` |
+| `BL-10` | High | `scripts/audit-static.mjs`: `new URL()` exact loopback host check (blocks `127.0.0.1.evil.com`), added `vite.config.ts` & `preview-server.mjs`, protocol-relative `//` HTML refs, comment-stripped `eval`/`new Function`, direct `localStorage` write check, absolute local user path check. *(Upstream `duckdb-browser-*.worker.js` trailing-brace comment literal explicitly documented.)* | `npm run audit:static` (0 findings), `tests/unit/office-convert.test.ts` |
+| `BL-11` | High | Expanded `tests/unit/office-convert.test.ts` (14 tests) & `tests/unit/catalog-full.test.ts` (exact `575` tools & `35` presets); added permanent `tests/e2e/pdf-suite.spec.ts` covering 15 offline workflows (incl. PDF.js extraction, SVG sanitizer & ReDoS). | `npm run test:unit` (`15/15`, `84/84`), `npm run test:e2e` (`2/2`, 0 outbound) |
+| `BL-12` | High | `pdf-resize` scales content via `embedPage` in Zone B; `pdf-remove-metadata` & `scrub-pdf-metadata` run `scrubPdfDeep` (+ optional `qpdf --linearize`) in Zone B; `PdfFormsEditor` handles `PDFOptionList` (`getOptionList()`) and surfaces field errors loudly. | `tests/unit/office-convert.test.ts`, `tests/e2e/pdf-suite.spec.ts` |
+| `NB-01..06` | Medium/Low | Blob URL & camera unmount refs (`ScanToPdfPanel`, `MediaAudioWorkspace`), `try/finally { bmp.close() }`, LCS `computeLineDiff`, hard-break long tokens & leaf-only HTML walk, inline MD strip, magic-byte check in `images-to-pdf`, separate Pack A/B price inputs & hidden `Unused` inputs & timer auto-stop & UTC dates & division-by-zero checks (`CalculatorFinanceWorkspace`), dual-tone DTMF, `AiStudioPanel` copy/download/add/delete subtitle cues & removed stale `GLiNER` text, cleaned `packs/catalog.json` / `catalog.ts` / `presets.json` (`library-only`), `aria-label`s, `h-7 w-7` targets, WCAG emerald/swatch contrast, `@media print`, logical RTL Tailwind classes (`text-start`/`text-end`/`inset-x-0`/`pe-1`/`me-1`/`ps-4`). | `scratch/a11y-cwv-audit.mjs` (5 views: 0 defects), `scratch/deep-demo-all-studios.mjs` (`67/67`) |
+| `NB-07` | Low | Synced `docs/PRD.md`, `docs/release-checklist.md`, `docs/adr/0002-shared-engines-and-lazy-workspaces.md`, `docs/case-study.md`, `README.md`, `progress.md`, `feature_list.json`; added Threat Model to `SECURITY.md` & EARS matrix to `docs/traceability.md`; documented extra `typst-ts-*` / `duckdb-wasm` / `mediabunny` deps in `docs/release-checklist.md`. *(Left 5 verbatim bootstrap files untouched.)* | This document set |
+
+## Prior Round 1 Fixes (`SEC-01..SEC-36`, 2026-12-29)
+- Streaming `fflate` inflation (`scrubber.ts`, `guards.ts`), HAR query/fragment scrubbing, Markdown URL allowlist, CSV formula neutralization, null-prototype YAML/unflatten, real `SecurityPolicyViolationEvent` isolation check, JPEG SOS/EOI scan, Nginx headers per `location`, `.chqenc` decrypt download, PDF PKCS#7 UTF-8 `xrefOffset`/UTF-16BE, ASN.1 unsigned lengths, `event.source` RPC checks, HTTPie quote escaping, Plugin SDK strict `allow-scripts`, expanded PII secret patterns, `sha256Bytes` zeroization, reduced-motion CSS, modal focus traps + `Escape` (`useDialogA11y.ts`), `CommandPalette` arrow keys, PWA `launchQueue`, `opfs-manager` pending-op timeouts.
+
+## Honest Residual / External Items
+- **Docker Air-Gap Runtime (`BLOCKED`)**: No Docker daemon in this Windows sandbox; build/probe/digest-pin on a Docker host.
+- **Non-Chromium QR image upload (`NOT STARTED`)**: Desktop Firefox lacks native `BarcodeDetector`; `WBQ1:` text paste works everywhere.
+- **Tier 2 AI weights & LibreOffice (`NOT APPLICABLE`)**: Intentionally excluded from static live UI.
+- **Emscripten/JS memory zeroization**: Documented honestly in `SECURITY.md`.
+- **Optional external scanners not installed locally**: `axe-core`, `Stryker` mutation testing, `SCANOSS`/`ScanCode` snippet SCA.

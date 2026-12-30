@@ -16,7 +16,11 @@ interface IsolateRunMessage {
   readonly request: Extract<WorkerRequest, { type: 'run' }>;
 }
 
-type InboundMessage = IsolateProbeMessage | IsolateRunMessage;
+interface IsolateDisposeMessage {
+  readonly kind: 'worker-dispose';
+}
+
+type InboundMessage = IsolateProbeMessage | IsolateRunMessage | IsolateDisposeMessage;
 
 const inspectClient = new WorkerRpcClient(
   new Worker(new URL('./workers/inspect.worker.ts', import.meta.url), { type: 'module' })
@@ -97,6 +101,13 @@ window.addEventListener('message', (event: MessageEvent<InboundMessage>) => {
         timestamp: Date.now()
       });
     })();
+    return;
+  }
+
+  if (data.kind === 'worker-dispose') {
+    for (const c of [inspectClient, transformClient, forensicsClient, pdfOoxmlClient, piiClient]) {
+      if (c !== null) void c.dispose();
+    }
     return;
   }
 

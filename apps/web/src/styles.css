@@ -474,3 +474,35 @@ progress.wb-progress::-moz-progress-bar {
   background-color: var(--cq-accent);
   border-radius: 9999px;
 }
+
+@media print {
+  header,
+  footer,
+  .cq-skip,
+  .cq-topbar,
+  .cq-footer-rail,
+  .wb-isolate-frame,
+  button,
+  input,
+  textarea,
+  select {
+    display: none !important;
+  }
+
+  body,
+  main,
+  .cq-panel {
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .cq-print-card {
+    border: none !important;
+    box-shadow: none !important;
+    width: 100% !important;
+    padding: 0 !important;
+  }
+}

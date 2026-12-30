@@ -74,12 +74,21 @@ export class ZipBombLimitError extends Error {
  * originalSize=0 headers cannot bypass the 250 MB decompressed RAM guard,
  * entry count cap, or expansion-ratio protection.
  */
+const FORBIDDEN_ZIP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isUnsafeZipPath(name: string): boolean {
+  if (name.length === 0 || name.startsWith('/') || name.startsWith('\\') || name.includes('\\') || name.includes('\0')) {
+    return true;
+  }
+  return name.split('/').some((seg) => seg === '..' || FORBIDDEN_ZIP_KEYS.has(seg));
+}
+
 export function safeUnzip(
   archiveBytes: Uint8Array,
   maxTotalBytes = MAX_DECOMPRESSED_BYTES,
   maxEntries = 10_000
 ): Unzipped {
-  const result: Unzipped = {};
+  const result: Unzipped = Object.create(null) as Unzipped;
   const maxRatio = 250;
   let actualTotal = 0;
   let entryCount = 0;
@@ -90,6 +99,10 @@ export function safeUnzip(
 
   unzipper.onfile = (file) => {
     if (streamError !== null) return;
+    if (isUnsafeZipPath(file.name)) {
+      streamError = new ZipBombLimitError(`Archive entry path rejected by security guard: "${file.name}".`);
+      return;
+    }
     entryCount += 1;
     if (entryCount > maxEntries) {
       streamError = new ZipBombLimitError(`Archive exceeded maximum entry limit (${maxEntries}).`);
@@ -121,12 +134,14 @@ export function safeUnzip(
       entryBytes += data.byteLength;
       actualTotal += data.byteLength;
       if (actualTotal > maxTotalBytes) {
+        chunks.length = 0;
         streamError = new ZipBombLimitError(
           `Archive inflated payload exceeded ${Math.round(maxTotalBytes / (1024 * 1024))} MB RAM guard at "${file.name}".`
         );
         return;
       }
-      if (entryBytes > 1024 * 1024 && archiveBytes.byteLength > 0 && entryBytes / archiveBytes.byteLength > maxRatio) {
+      if (actualTotal > 65_536 && archiveBytes.byteLength > 0 && actualTotal / archiveBytes.byteLength > maxRatio) {
+        chunks.length = 0;
         streamError = new ZipBombLimitError(
           `Archive entry "${file.name}" triggered ZIP-bomb expansion ratio guard (>${maxRatio}x).`
         );
@@ -148,13 +163,18 @@ export function safeUnzip(
 
   // Push in 64 KB slices so oversized deflated payloads abort mid-stream before filling RAM.
   const sliceSize = 65_536;
-  for (let offset = 0; offset < archiveBytes.byteLength; offset += sliceSize) {
-    const end = Math.min(offset + sliceSize, archiveBytes.byteLength);
-    unzipper.push(archiveBytes.subarray(offset, end), end >= archiveBytes.byteLength);
+  try {
+    for (let offset = 0; offset < archiveBytes.byteLength; offset += sliceSize) {
+      const end = Math.min(offset + sliceSize, archiveBytes.byteLength);
+      unzipper.push(archiveBytes.subarray(offset, end), end >= archiveBytes.byteLength);
+      if (streamError !== null) throw streamError;
+    }
+    if (archiveBytes.byteLength === 0) {
+      unzipper.push(archiveBytes, true);
+    }
+  } catch (err) {
     if (streamError !== null) throw streamError;
-  }
-  if (archiveBytes.byteLength === 0) {
-    unzipper.push(archiveBytes, true);
+    throw new ZipBombLimitError(`Corrupt ZIP stream: ${err instanceof Error ? err.message : String(err)}`);
   }
   if (streamError !== null) throw streamError;
 

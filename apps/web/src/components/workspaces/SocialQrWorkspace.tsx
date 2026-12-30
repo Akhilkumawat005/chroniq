@@ -2,6 +2,7 @@ import { Download, Upload } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { ChroniqTool } from '../../data/catalog-full.ts';
 import { encodeCode39Bits, encodeEan13Bars, encodeQrMatrix, qrMatrixToSvgPath } from '../../lib/ops/qr-barcode.ts';
+import { escapeVcardField, escapeVcardUrl, escapeWifiField, escapeXmlAttr, safeHexColor } from '../../lib/ops/sanitize.ts';
 import { WorkspaceFrame } from './WorkspaceFrame.tsx';
 
 interface Props {
@@ -52,8 +53,8 @@ export default function SocialQrWorkspace(props: Props) {
   const [cardBg, setCardBg] = useState('#070b14');
 
   const qrContent = useMemo(() => {
-    if (p === 'wifi-qr') return `WIFI:T:WPA;S:${payload};P:${wifiPass};;`;
-    if (p === 'vcard-qr') return `BEGIN:VCARD\nVERSION:3.0\nFN:${vcardName}\nURL:${payload}\nEND:VCARD`;
+    if (p === 'wifi-qr') return `WIFI:T:WPA;S:${escapeWifiField(payload)};P:${escapeWifiField(wifiPass)};;`;
+    if (p === 'vcard-qr') return `BEGIN:VCARD\nVERSION:3.0\nFN:${escapeVcardField(vcardName)}\nURL:${escapeVcardUrl(payload)}\nEND:VCARD`;
     return payload;
   }, [p, payload, wifiPass, vcardName]);
 
@@ -66,8 +67,19 @@ export default function SocialQrWorkspace(props: Props) {
     }
   }, [p, qrContent]);
 
-  const eanData = useMemo(() => (p === 'ean13' ? encodeEan13Bars(payload) : null), [p, payload]);
-  const c39Bits = useMemo(() => (p === 'code39' ? encodeCode39Bits(payload) : null), [p, payload]);
+  const eanResult = useMemo(() => {
+    if (p !== 'ean13') return null;
+    try { return { ok: true as const, data: encodeEan13Bars(payload) }; }
+    catch (err) { return { ok: false as const, error: err instanceof Error ? err.message : String(err) }; }
+  }, [p, payload]);
+  const c39Result = useMemo(() => {
+    if (p !== 'code39') return null;
+    try { return { ok: true as const, bits: encodeCode39Bits(payload) }; }
+    catch (err) { return { ok: false as const, error: err instanceof Error ? err.message : String(err) }; }
+  }, [p, payload]);
+  const eanData = eanResult?.ok ? eanResult.data : null;
+  const c39Bits = c39Result?.ok ? c39Result.bits : null;
+  const barcodeError = eanResult?.ok === false ? eanResult.error : c39Result?.ok === false ? c39Result.error : null;
   const cardSpec = CARD_DIMS[p];
 
   const exportQrSvg = (): void => {
@@ -77,16 +89,30 @@ export default function SocialQrWorkspace(props: Props) {
     downloadSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size + 8} ${size + 8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#ffffff"/><path d="${pathD}" fill="#000000"/></svg>`, `${tool.slug}.svg`);
   };
 
+  const exportBarcodeSvg = (): void => {
+    const bits = eanData?.bits ?? c39Bits;
+    if (!bits) return;
+    const rects = Array.from(bits)
+      .map((bit, i) => (bit === '1' ? `<rect x="${i + 6}" y="4" width="1" height="42" fill="#0f172a"/>` : ''))
+      .join('');
+    const label = escapeXmlAttr(eanData?.code ?? payload.toUpperCase());
+    downloadSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${bits.length + 12} 60" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#ffffff"/>${rects}<text x="50%" y="56" text-anchor="middle" fill="#0f172a" font-family="monospace" font-size="8">${label}</text></svg>`, `${tool.slug}.svg`);
+  };
+
   return (
     <WorkspaceFrame
       {...props}
       statusText="100% offline SVG encoder — zero external QR/barcode APIs"
       headerActions={
-        qrData?.ok && (
+        qrData?.ok ? (
           <button type="button" onClick={exportQrSvg} className="cq-btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold">
             <Download className="h-3.5 w-3.5" /> Export SVG
           </button>
-        )
+        ) : (eanData !== null || c39Bits !== null) ? (
+          <button type="button" onClick={exportBarcodeSvg} className="cq-btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold">
+            <Download className="h-3.5 w-3.5" /> Export SVG
+          </button>
+        ) : null
       }
     >
       <div className="cq-panel space-y-5 rounded-2xl p-4 sm:p-5 text-xs">
@@ -94,10 +120,10 @@ export default function SocialQrWorkspace(props: Props) {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-[1fr_auto] items-start">
             <div className="space-y-3">
               <input type="text" value={payload} onChange={(e) => setPayload(e.target.value)} placeholder="Enter a link or text" className="cq-well w-full rounded-lg px-3 py-2 font-mono" aria-label="QR payload" />
-              {p === 'wifi-qr' && <input type="text" value={wifiPass} onChange={(e) => setWifiPass(e.target.value)} placeholder="Wi-Fi Password" className="cq-well w-full rounded-lg px-3 py-2 font-mono" />}
-              {p === 'vcard-qr' && <input type="text" value={vcardName} onChange={(e) => setVcardName(e.target.value)} placeholder="Full Name" className="cq-well w-full rounded-lg px-3 py-2" />}
+              {p === 'wifi-qr' && <input type="text" value={wifiPass} onChange={(e) => setWifiPass(e.target.value)} aria-label="Wi-Fi password" placeholder="Wi-Fi Password" className="cq-well w-full rounded-lg px-3 py-2 font-mono" />}
+              {p === 'vcard-qr' && <input type="text" value={vcardName} onChange={(e) => setVcardName(e.target.value)} aria-label="Full name" placeholder="Full Name" className="cq-well w-full rounded-lg px-3 py-2" />}
               {p === 'qr' && (
-                <p className={/^https?:\/\/\S+$/i.test(payload.trim()) ? 'font-medium text-emerald-500' : 'cq-text-dim'}>
+                <p className={/^https?:\/\/\S+$/i.test(payload.trim()) ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'cq-text-dim'}>
                   {/^https?:\/\/\S+$/i.test(payload.trim())
                     ? 'Clickable link — phones will offer to open it directly.'
                     : 'Plain text — start with https:// to make it a clickable link on phones.'}
@@ -115,18 +141,21 @@ export default function SocialQrWorkspace(props: Props) {
           </div>
         )}
 
-        {(eanData !== null || c39Bits !== null) && (
+        {(eanResult !== null || c39Result !== null) && (
           <div className="space-y-3">
-            <input type="text" value={payload} onChange={(e) => setPayload(e.target.value)} className="cq-well w-full max-w-sm rounded-lg px-3 py-2 font-mono" />
-            <svg viewBox={`0 0 ${(eanData?.bits.length ?? c39Bits?.length ?? 10) + 12} 60`} shapeRendering="crispEdges" className="cq-barcode-svg">
-              <rect width="100%" height="100%" fill="#ffffff" />
-              {Array.from(eanData?.bits ?? c39Bits ?? '').map((bit, i) =>
-                bit === '1' ? <rect key={i} x={i + 6} y={4} width={1} height={42} fill="#0f172a" /> : null
-              )}
-              <text x="50%" y="56" textAnchor="middle" fill="#0f172a" fontFamily="monospace" fontSize="8">
-                {eanData?.code ?? payload.toUpperCase()}
-              </text>
-            </svg>
+            <input type="text" value={payload} onChange={(e) => setPayload(e.target.value)} aria-label="Barcode value" className="cq-well w-full max-w-sm rounded-lg px-3 py-2 font-mono" />
+            {barcodeError && <div role="alert" className="cq-danger-box rounded-lg p-2">{barcodeError}</div>}
+            {(eanData !== null || c39Bits !== null) && (
+              <svg viewBox={`0 0 ${(eanData?.bits.length ?? c39Bits?.length ?? 10) + 12} 60`} shapeRendering="crispEdges" className="cq-barcode-svg">
+                <rect width="100%" height="100%" fill="#ffffff" />
+                {Array.from(eanData?.bits ?? c39Bits ?? '').map((bit, i) =>
+                  bit === '1' ? <rect key={i} x={i + 6} y={4} width={1} height={42} fill="#0f172a" /> : null
+                )}
+                <text x="50%" y="56" textAnchor="middle" fill="#0f172a" fontFamily="monospace" fontSize="8">
+                  {eanData?.code ?? payload.toUpperCase()}
+                </text>
+              </svg>
+            )}
           </div>
         )}
 
@@ -187,13 +216,15 @@ export default function SocialQrWorkspace(props: Props) {
         {cardSpec !== undefined && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-3">
-              <input type="text" value={cardTitle} onChange={(e) => setCardTitle(e.target.value)} className="cq-well flex-1 min-w-52 rounded-lg px-3 py-2" />
+              <input type="text" value={cardTitle} onChange={(e) => setCardTitle(e.target.value)} aria-label="Social card title" className="cq-well flex-1 min-w-52 rounded-lg px-3 py-2" />
               <input type="color" value={cardAccent} onChange={(e) => setCardAccent(e.target.value)} aria-label="Accent color" />
               <input type="color" value={cardBg} onChange={(e) => setCardBg(e.target.value)} aria-label="Background color" />
               <button
                 type="button"
                 onClick={() => {
-                  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cardSpec.w} ${cardSpec.h}" width="${cardSpec.w}" height="${cardSpec.h}"><rect width="100%" height="100%" fill="${cardBg}"/><rect x="64" y="64" width="12" height="${cardSpec.h - 128}" rx="6" fill="${cardAccent}"/><text x="110" y="${cardSpec.h / 2}" fill="#f8fafc" font-family="sans-serif" font-weight="700" font-size="${Math.round(Math.min(cardSpec.w, cardSpec.h) * 0.085)}">${cardTitle.replace(/[<>&]/g, '')}</text><text x="110" y="${cardSpec.h / 2 + 56}" fill="${cardAccent}" font-family="monospace" font-size="28">CHRONIQ · ${cardSpec.w}×${cardSpec.h}</text></svg>`;
+                  const bg = safeHexColor(cardBg, '#070b14');
+                  const acc = safeHexColor(cardAccent, '#38bdf8');
+                  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cardSpec.w} ${cardSpec.h}" width="${cardSpec.w}" height="${cardSpec.h}"><rect width="100%" height="100%" fill="${bg}"/><rect x="64" y="64" width="12" height="${Math.max(40, cardSpec.h - 128)}" rx="6" fill="${acc}"/><text x="110" y="${cardSpec.h / 2}" fill="#f8fafc" font-family="sans-serif" font-weight="700" font-size="${Math.round(Math.min(cardSpec.w, cardSpec.h) * 0.085)}">${escapeXmlAttr(cardTitle)}</text><text x="110" y="${cardSpec.h / 2 + 56}" fill="${acc}" font-family="monospace" font-size="28">${escapeXmlAttr(cardSpec.label)} · ${cardSpec.w}×${cardSpec.h}</text></svg>`;
                   downloadSvg(svg, `${tool.slug}.svg`);
                 }}
                 className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-semibold"
@@ -202,12 +233,12 @@ export default function SocialQrWorkspace(props: Props) {
               </button>
             </div>
             <svg viewBox={`0 0 ${cardSpec.w} ${cardSpec.h}`} className="cq-canvas-preview border cq-divider">
-              <rect width={cardSpec.w} height={cardSpec.h} fill={cardBg} />
-              <rect x={64} y={64} width={12} height={Math.max(40, cardSpec.h - 128)} rx={6} fill={cardAccent} />
+              <rect width={cardSpec.w} height={cardSpec.h} fill={safeHexColor(cardBg, '#070b14')} />
+              <rect x={64} y={64} width={12} height={Math.max(40, cardSpec.h - 128)} rx={6} fill={safeHexColor(cardAccent, '#38bdf8')} />
               <text x={110} y={cardSpec.h / 2} fill="#f8fafc" fontFamily="sans-serif" fontWeight="700" fontSize={Math.round(Math.min(cardSpec.w, cardSpec.h) * 0.085)}>
                 {cardTitle}
               </text>
-              <text x={110} y={cardSpec.h / 2 + 56} fill={cardAccent} fontFamily="monospace" fontSize={28}>
+              <text x={110} y={cardSpec.h / 2 + 56} fill={safeHexColor(cardAccent, '#38bdf8')} fontFamily="monospace" fontSize={28}>
                 {cardSpec.label} · {cardSpec.w}×{cardSpec.h}
               </text>
             </svg>

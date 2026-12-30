@@ -411,7 +411,7 @@ export default function DataStudioWorkspace(props: Props) {
 
             {computed.rows && computed.rows.length > 0 && (
               <div className="overflow-auto rounded-xl border cq-divider">
-                <table className="w-full text-left font-mono text-xs">
+                <table className="w-full text-start font-mono text-xs">
                   <thead className="cq-well">
                     <tr>
                       {computed.rows[0]!.map((h, i) => (

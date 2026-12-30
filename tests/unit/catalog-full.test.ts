@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, TOOLS, searchTools } from '../../apps/web/src/data/catalog-full.ts';
+import presetSpec from '../../apps/web/specs/presets.json';
+import { CATEGORIES, TOOLS, TOOL_BY_SLUG, searchTools } from '../../apps/web/src/data/catalog-full.ts';
 import { computeEmi, evaluateMathExpression, isPrime, toRoman } from '../../apps/web/src/lib/ops/calc-ops.ts';
 import { flattenJson, jsonToTypeScript, jsonToYaml, simpleYamlToJson } from '../../apps/web/src/lib/ops/data-ops.ts';
 import { chmodToSymbolic, computeSubnet, convertCurlToCode, explainCron } from '../../apps/web/src/lib/ops/dev-ops.ts';
@@ -8,8 +9,8 @@ import { computeEan13CheckDigit, encodeCode39Bits, encodeEan13Bars, encodeQrMatr
 import { convertCase, extractTokens, stylizeText } from '../../apps/web/src/lib/ops/text-ops.ts';
 
 describe('Chroniq full catalog & pure engines', () => {
-  it('registers 470+ unique tools across all 12 categories with zero duplicates', () => {
-    expect(TOOLS.length).toBeGreaterThanOrEqual(470);
+  it('registers exact 575 unique tools across all 12 categories and valid preset statuses', () => {
+    expect(TOOLS.length).toBe(575);
     const seen = new Set<string>();
     const catIds = new Set(CATEGORIES.map((c) => c.id));
     for (const tool of TOOLS) {
@@ -18,6 +19,11 @@ describe('Chroniq full catalog & pure engines', () => {
       expect(catIds.has(tool.category)).toBe(true);
       expect(tool.name.toLowerCase()).not.toContain('jellykit');
       expect(tool.description.toLowerCase()).not.toContain('jellykit');
+    }
+    expect(TOOL_BY_SLUG['scrub-pdf-metadata']?.preset).toBe('scrub');
+    expect(presetSpec.presets.length).toBe(35);
+    for (const preset of presetSpec.presets) {
+      expect(['ready', 'library-only', 'phase3']).toContain(preset.status);
     }
     expect(searchTools('pdf merge')[0]?.slug).toBe('pdf-merge');
   });

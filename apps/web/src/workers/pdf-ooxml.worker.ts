@@ -2,12 +2,17 @@ import { zeroize, type NodeResult, type WorkerRequest, type WorkerResponse } fro
 import { compressImageWasm, compressOoxml, compressPdfPreservingText } from '@workbench/engine-compress';
 import { previewParquetBuffer } from '@workbench/engine-data-forensics';
 import {
+  convertDocxToPdf,
+  convertPptxToPdf,
+  convertXlsxToPdf,
   decryptPdfWithQpdf,
   encryptPdfAes256,
   generateLocalSignerIdentity,
   repairPdfWithQpdf,
+  scrubPdfDeep,
   signPdfIncremental
 } from '@workbench/engine-pdf-compliance';
+import { PDFDocument, PageSizes } from 'pdf-lib';
 
 const workerScope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -217,6 +222,133 @@ workerScope.addEventListener('message', (event: MessageEvent<WorkerRequest>) => 
             durationMs: Math.max(1, Math.round(performance.now() - start))
           },
           warnings: ['Signed with locally generated self-signed X.509 identity (offline mode).']
+        };
+      } else if (req.nodeId === 'pdf.scrub.deep') {
+        const scrubbed = await scrubPdfDeep(bytes);
+        let finalBytes = scrubbed.bytes;
+        const warnings: string[] = [];
+        const wasmBinary = req.config.wasmBinary;
+        let linearized = false;
+        if (wasmBinary instanceof ArrayBuffer) {
+          try {
+            const lin = await repairPdfWithQpdf(scrubbed.bytes, wasmBinary);
+            finalBytes = lin.bytes;
+            linearized = lin.linearized;
+            warnings.push(...lin.warnings);
+          } catch {
+            warnings.push('Linearization skipped; metadata/XMP/actions were still scrubbed via pdf-lib rebuild.');
+          }
+        }
+        const outBuf = copyToAb(finalBytes);
+        result = {
+          output: {
+            id: `${req.input.id}:scrubbed-pdf`,
+            mimeType: 'application/pdf',
+            byteLength: outBuf.byteLength,
+            filename: `scrubbed-${req.input.filename}`,
+            buffer: outBuf,
+            volatile: req.volatileRamOnly,
+            metadata: {
+              strippedInfoFields: scrubbed.strippedInfoFields,
+              strippedXmp: scrubbed.strippedXmp,
+              removedActions: scrubbed.removedActions.join(', ') || 'none',
+              linearized,
+              bytes: outBuf.byteLength
+            }
+          },
+          metrics: {
+            inputBytes: bytes.byteLength,
+            outputBytes: outBuf.byteLength,
+            durationMs: Math.max(1, Math.round(performance.now() - start)),
+            findingsCount: scrubbed.removedActions.length + (scrubbed.strippedXmp ? 1 : 0)
+          },
+          warnings
+        };
+      } else if (req.nodeId === 'pdf.resize') {
+        const sizeName = req.config.paperSize === 'Letter' ? 'Letter' : req.config.paperSize === 'Legal' ? 'Legal' : 'A4';
+        const [tw, th] = PageSizes[sizeName];
+        const srcDoc = await PDFDocument.load(bytes);
+        const outDoc = await PDFDocument.create();
+        const srcPages = srcDoc.getPages();
+        for (const sp of srcPages) {
+          const embedded = await outDoc.embedPage(sp);
+          const target = outDoc.addPage([tw, th]);
+          const scale = Math.min(tw / Math.max(1, embedded.width), th / Math.max(1, embedded.height));
+          const dw = embedded.width * scale;
+          const dh = embedded.height * scale;
+          target.drawPage(embedded, {
+            x: (tw - dw) / 2,
+            y: (th - dh) / 2,
+            width: dw,
+            height: dh
+          });
+        }
+        const outBytes = await outDoc.save({ useObjectStreams: true });
+        const outBuf = copyToAb(outBytes);
+        result = {
+          output: {
+            id: `${req.input.id}:resized`,
+            mimeType: 'application/pdf',
+            byteLength: outBuf.byteLength,
+            filename: `resized-${sizeName.toLowerCase()}-${req.input.filename}`,
+            buffer: outBuf,
+            volatile: req.volatileRamOnly,
+            metadata: { paperSize: sizeName, pages: srcPages.length, scaledContent: true }
+          },
+          metrics: {
+            inputBytes: bytes.byteLength,
+            outputBytes: outBuf.byteLength,
+            durationMs: Math.max(1, Math.round(performance.now() - start))
+          },
+          warnings: []
+        };
+      } else if (req.nodeId === 'office.docx.toPdf') {
+        const conv = await convertDocxToPdf(bytes);
+        const outBuf = copyToAb(conv.bytes);
+        result = {
+          output: {
+            id: `${req.input.id}:docx-pdf`,
+            mimeType: 'application/pdf',
+            byteLength: outBuf.byteLength,
+            filename: `${req.input.filename.replace(/\.docx$/i, '') || 'document'}.pdf`,
+            buffer: outBuf,
+            volatile: req.volatileRamOnly,
+            metadata: { paragraphs: conv.paragraphs, images: conv.images, bytes: outBuf.byteLength }
+          },
+          metrics: { inputBytes: bytes.byteLength, outputBytes: outBuf.byteLength, durationMs: Math.max(1, Math.round(performance.now() - start)) },
+          warnings: conv.warnings
+        };
+      } else if (req.nodeId === 'office.pptx.toPdf') {
+        const conv = await convertPptxToPdf(bytes);
+        const outBuf = copyToAb(conv.bytes);
+        result = {
+          output: {
+            id: `${req.input.id}:pptx-pdf`,
+            mimeType: 'application/pdf',
+            byteLength: outBuf.byteLength,
+            filename: `${req.input.filename.replace(/\.pptx$/i, '') || 'slides'}.pdf`,
+            buffer: outBuf,
+            volatile: req.volatileRamOnly,
+            metadata: { slides: conv.slides, images: conv.images, bytes: outBuf.byteLength }
+          },
+          metrics: { inputBytes: bytes.byteLength, outputBytes: outBuf.byteLength, durationMs: Math.max(1, Math.round(performance.now() - start)) },
+          warnings: conv.warnings
+        };
+      } else if (req.nodeId === 'office.xlsx.toPdf') {
+        const conv = await convertXlsxToPdf(bytes);
+        const outBuf = copyToAb(conv.bytes);
+        result = {
+          output: {
+            id: `${req.input.id}:xlsx-pdf`,
+            mimeType: 'application/pdf',
+            byteLength: outBuf.byteLength,
+            filename: `${req.input.filename.replace(/\.xlsx$/i, '') || 'workbook'}.pdf`,
+            buffer: outBuf,
+            volatile: req.volatileRamOnly,
+            metadata: { sheets: conv.sheets, rows: conv.rows, bytes: outBuf.byteLength }
+          },
+          metrics: { inputBytes: bytes.byteLength, outputBytes: outBuf.byteLength, durationMs: Math.max(1, Math.round(performance.now() - start)) },
+          warnings: conv.warnings
         };
       } else if (req.nodeId === 'data.parquet.preview') {
         const preview = await previewParquetBuffer(copyToAb(bytes), 100);

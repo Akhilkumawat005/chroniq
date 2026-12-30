@@ -44,7 +44,7 @@ const CALC_DEFAULTS: Readonly<Record<string, readonly [number, number, number, s
   discount: [1000, 20, 0, 'Original Price', 'Discount (%)', 'Unused'],
   vat: [1000, 18, 0, 'Net Amount', 'Tax (%)', 'Unused'],
   tip: [120, 15, 4, 'Bill Total', 'Tip (%)', 'People'],
-  'unit-price': [120, 500, 750, 'Price', 'Pack A Qty', 'Pack B Qty'],
+  'unit-price': [120, 500, 750, 'Pack A Price', 'Pack A Qty', 'Pack B Qty'],
   fuel: [300, 15, 100, 'Distance (km)', 'Efficiency (km/L)', 'Fuel Price / L'],
   electricity: [500, 8, 0.15, 'Power (W)', 'Hours / Day', 'Cost / kWh'],
   bmi: [70, 175, 0, 'Weight (kg)', 'Height (cm)', 'Unused'],
@@ -86,6 +86,7 @@ export default function CalculatorFinanceWorkspace(props: Props) {
   const [a, setA] = useState(def[0]);
   const [b, setB] = useState(def[1]);
   const [c, setC] = useState(def[2]);
+  const [packBPrice, setPackBPrice] = useState(165);
   const [baseIn, setBaseIn] = useState('255');
   const [dateA, setDateA] = useState('2026-01-01');
   const [dateB, setDateB] = useState('2026-12-31');
@@ -118,7 +119,12 @@ export default function CalculatorFinanceWorkspace(props: Props) {
   useEffect(() => {
     if (!running) return;
     const id = window.setInterval(() => {
-      setSeconds((s) => (p === 'stopwatch' ? s + 1 : Math.max(0, s - 1)));
+      setSeconds((s) => {
+        if (p === 'stopwatch') return s + 1;
+        const next = Math.max(0, s - 1);
+        if (next === 0) setRunning(false);
+        return next;
+      });
     }, 1000);
     return () => window.clearInterval(id);
   }, [running, p]);
@@ -137,21 +143,39 @@ export default function CalculatorFinanceWorkspace(props: Props) {
   const docSub = parsedDocRows.reduce((acc, r) => acc + r.total, 0);
   const docTax = (docSub * taxPct) / 100;
 
+  const parseIsoDateUtc = (s: string): Date => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+    if (!m) return new Date(NaN);
+    return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  };
+
   const result = useMemo((): string => {
     try {
       if (p === 'sci') return `${evaluateMathExpression(expr)}`;
-      if (p === 'percent') return `${b}% of ${a} = ${((a * b) / 100).toFixed(4)}\n${a} is ${((a / (b || 1)) * 100).toFixed(2)}% of ${b}`;
-      if (p === 'percent-chg') return `Change from ${a} to ${b}: ${(((b - a) / (a || 1)) * 100).toFixed(2)}%`;
+      if (p === 'percent') {
+        if (b === 0) return `${b}% of ${a} = 0.0000\nCannot divide by zero for percentage share.`;
+        return `${b}% of ${a} = ${((a * b) / 100).toFixed(4)}\n${a} is ${((a / b) * 100).toFixed(2)}% of ${b}`;
+      }
+      if (p === 'percent-chg') return a === 0 ? 'Cannot divide by zero when initial value is 0.' : `Change from ${a} to ${b}: ${(((b - a) / a) * 100).toFixed(2)}%`;
       if (p === 'ratio') {
-        const g = gcd(a, b) || 1;
+        const g = gcd(a, b);
+        if (g === 0) return 'Enter at least one non-zero integer.';
         return `Simplified: ${Math.trunc(a) / g} : ${Math.trunc(b) / g} (GCD = ${g})`;
       }
-      if (p === 'proportion') return `${a} : ${b} = ${c} : x  ⇒  x = ${((b * c) / (a || 1)).toFixed(4)}`;
-      if (p === 'modulo') return `Quotient = ${Math.trunc(a / (b || 1))} | Remainder = ${a % (b || 1)}`;
+      if (p === 'proportion') return a === 0 ? 'Cannot solve proportion when A = 0.' : `${a} : ${b} = ${c} : x  ⇒  x = ${((b * c) / a).toFixed(4)}`;
+      if (p === 'modulo') return b === 0 ? 'Cannot divide by zero.' : `Quotient = ${Math.trunc(a / b)} | Remainder = ${a % b}`;
       if (p === 'gcd') return `GCD(${Math.trunc(a)}, ${Math.trunc(b)}) = ${gcd(a, b)}\nLCM = ${lcm(a, b)}`;
       if (p === 'prime') return `${Math.trunc(a)} is ${isPrime(a) ? 'PRIME' : 'COMPOSITE'}\nFactors: ${primeFactors(a).join(' × ') || 'none'}`;
-      if (p === 'factorial') return `${Math.trunc(Math.min(170, Math.max(0, a)))}! = ${factorial(a)}`;
-      if (p === 'log') return `log10(${a}) = ${Math.log10(a).toFixed(6)}\nln(${a}) = ${Math.log(a).toFixed(6)}\nlog_${b}(${a}) = ${(Math.log(a) / Math.log(b || 10)).toFixed(6)}`;
+      if (p === 'factorial') {
+        const n = Math.trunc(a);
+        if (!Number.isFinite(a) || n < 0 || n !== a) return 'Enter a non-negative integer n (0–170).';
+        if (n > 170) return 'Overflow: values above 170! exceed IEEE-754 double range.';
+        return `${n}! = ${factorial(n)}`;
+      }
+      if (p === 'log') {
+        if (a <= 0 || b <= 0 || b === 1) return 'Value and base must be > 0, and base cannot equal 1.';
+        return `log10(${a}) = ${Math.log10(a).toFixed(6)}\nln(${a}) = ${Math.log(a).toFixed(6)}\nlog_${b}(${a}) = ${(Math.log(a) / Math.log(b)).toFixed(6)}`;
+      }
       if (p === 'quadratic') return solveQuadratic(a, b, c);
       if (p === 'roman') return `${Math.trunc(a)} → ${toRoman(a)}`;
       if (p === 'words') return numberToWords(a);
@@ -164,21 +188,33 @@ export default function CalculatorFinanceWorkspace(props: Props) {
         return `${uVal} ${uFrom} = ${convertUnit(unitFamily, uVal, uFrom, uTo).toFixed(6)} ${uTo}`;
       }
       if (p === 'date-diff') {
-        const da = new Date(dateA); const db = new Date(dateB);
+        const da = parseIsoDateUtc(dateA); const db = parseIsoDateUtc(dateB);
+        if (Number.isNaN(da.getTime()) || Number.isNaN(db.getTime())) return 'Select valid start and end dates.';
         const days = Math.round((db.getTime() - da.getTime()) / 86400000);
         return `Difference: ${days} days (${(days / 7).toFixed(1)} weeks, ~${(days / 30.4375).toFixed(1)} months)`;
       }
       if (p === 'add-days') {
-        const d = new Date(dateA); d.setDate(d.getDate() + daysOffset);
-        return `${dateA} + (${daysOffset} days) = ${d.toISOString().slice(0, 10)}`;
+        const d = parseIsoDateUtc(dateA);
+        if (Number.isNaN(d.getTime())) return 'Select a valid base date.';
+        d.setUTCDate(d.getUTCDate() + Math.trunc(daysOffset));
+        return `${dateA} + (${Math.trunc(daysOffset)} days) = ${d.toISOString().slice(0, 10)}`;
       }
       if (p === 'age') {
-        const dob = new Date(dateA); const now = new Date();
+        const dob = parseIsoDateUtc(dateA); const now = new Date();
+        if (Number.isNaN(dob.getTime())) return 'Select a valid birth date.';
         const yrs = Math.floor((now.getTime() - dob.getTime()) / (365.2425 * 86400000));
         return `Approximate age: ${yrs} years`;
       }
-      if (p === 'working-days') return `Mon–Fri working days: ${countWorkingDays(new Date(dateA), new Date(dateB))}`;
-      if (p === 'week') return `ISO Week Number of ${dateA}: W${String(isoWeekNumber(new Date(dateA))).padStart(2, '0')}`;
+      if (p === 'working-days') {
+        const da = parseIsoDateUtc(dateA); const db = parseIsoDateUtc(dateB);
+        if (Number.isNaN(da.getTime()) || Number.isNaN(db.getTime())) return 'Select valid start and end dates.';
+        return `Mon–Fri working days: ${countWorkingDays(da, db)}`;
+      }
+      if (p === 'week') {
+        const d = parseIsoDateUtc(dateA);
+        if (Number.isNaN(d.getTime())) return 'Select a valid date.';
+        return `ISO Week Number of ${dateA}: W${String(isoWeekNumber(d)).padStart(2, '0')}`;
+      }
       if (p === 'timestamp') {
         const d = new Date(epochSec * 1000);
         return `Epoch (s): ${epochSec}\nISO UTC: ${d.toISOString()}\nLocal: ${d.toString()}`;
@@ -197,46 +233,54 @@ export default function CalculatorFinanceWorkspace(props: Props) {
         const r = computeSip(a, b, c);
         return `Invested: ${r.invested.toFixed(2)}\nProjected Value: ${r.maturity.toFixed(2)}\nEstimated Gain: ${r.gain.toFixed(2)}`;
       }
-      if (p === 'cagr') return `CAGR: ${((Math.pow(b / (a || 1), 1 / Math.max(0.1, c)) - 1) * 100).toFixed(2)}%`;
+      if (p === 'cagr') return a <= 0 || b < 0 || c <= 0 ? 'Start value and years must be > 0.' : `CAGR: ${((Math.pow(b / a, 1 / c) - 1) * 100).toFixed(2)}%`;
       if (p === 'simple-int') return `Interest: ${((a * b * c) / 100).toFixed(2)}\nTotal: ${(a + (a * b * c) / 100).toFixed(2)}`;
       if (p === 'compound-int') return `Future Value (annual comp): ${(a * Math.pow(1 + b / 100, c)).toFixed(2)}`;
-      if (p === 'rule72') return `At ${b}% annual return, funds double in ~${(72 / (b || 1)).toFixed(1)} years.`;
+      if (p === 'rule72') return b <= 0 ? 'Annual return (%) must be > 0.' : `At ${b}% annual return, funds double in ~${(72 / b).toFixed(1)} years.`;
       if (p === 'inflation') return `Future cost equiv: ${(a * Math.pow(1 + b / 100, c)).toFixed(2)}`;
-      if (p === 'savings') return `Monthly deposit needed (approx): ${(a / Math.max(1, c)).toFixed(2)}`;
+      if (p === 'savings') return c <= 0 ? 'Months must be > 0.' : `Monthly deposit needed (approx): ${(a / c).toFixed(2)}`;
       if (p === 'salary') return `Annual: ${a.toFixed(2)}\nMonthly: ${(a / 12).toFixed(2)}\nWeekly: ${(a / 52).toFixed(2)}\nHourly (2080h): ${(a / 2080).toFixed(2)}`;
       if (p === 'discount') return `Discount: ${((a * b) / 100).toFixed(2)}\nFinal Price: ${(a - (a * b) / 100).toFixed(2)}`;
       if (p === 'vat') return `Net: ${a.toFixed(2)}\nTax (${b}%): ${((a * b) / 100).toFixed(2)}\nGross: ${(a * (1 + b / 100)).toFixed(2)}`;
       if (p === 'tip') return `Tip (${b}%): ${((a * b) / 100).toFixed(2)}\nTotal: ${(a * (1 + b / 100)).toFixed(2)}\nPer Person (${Math.max(1, c)}): ${((a * (1 + b / 100)) / Math.max(1, c)).toFixed(2)}`;
-      if (p === 'unit-price') return `Pack A: ${(a / (b || 1)).toFixed(4)} / unit\nPack B (qty ${c}): ${(a / (c || 1)).toFixed(4)} / unit`;
-      if (p === 'fuel') return `Estimated Fuel Cost: ${(((a / (b || 1)) * c)).toFixed(2)}`;
+      if (p === 'unit-price') {
+        if (b <= 0 || c <= 0) return 'Pack quantities must be > 0.';
+        const unitA = a / b;
+        const unitB = packBPrice / c;
+        const winner = unitA < unitB ? 'Pack A is cheaper per unit' : unitB < unitA ? 'Pack B is cheaper per unit' : 'Both packs cost the same per unit';
+        return `Pack A: ${unitA.toFixed(4)} / unit\nPack B: ${unitB.toFixed(4)} / unit\n${winner}`;
+      }
+      if (p === 'fuel') return b <= 0 ? 'Efficiency (km/L) must be > 0.' : `Estimated Fuel Cost: ${((a / b) * c).toFixed(2)}`;
       if (p === 'electricity') return `Monthly kWh: ${((a * b * 30) / 1000).toFixed(2)}\nEst. Cost: ${(((a * b * 30) / 1000) * c).toFixed(2)}`;
       if (p === 'bmi') {
-        const bmi = a / Math.pow(b / 100 || 1, 2);
+        if (b <= 0) return 'Height (cm) must be > 0.';
+        const bmi = a / Math.pow(b / 100, 2);
         return `BMI: ${bmi.toFixed(1)} (${bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Normal' : bmi < 30 ? 'Overweight' : 'Obese'})`;
       }
       if (p === 'calorie') {
-        const bmr = 10 * a + 6.25 * b - 5 * c + 5;
-        return `BMR: ${Math.round(bmr)} kcal/day\nModerate TDEE: ${Math.round(bmr * 1.55)} kcal/day`;
+        const bmrMale = 10 * a + 6.25 * b - 5 * c + 5;
+        const bmrFemale = 10 * a + 6.25 * b - 5 * c - 161;
+        return `Mifflin-St Jeor (Moderate activity ×1.55):\nMale est.: BMR ${Math.round(bmrMale)} / TDEE ${Math.round(bmrMale * 1.55)} kcal/day\nFemale est.: BMR ${Math.round(bmrFemale)} / TDEE ${Math.round(bmrFemale * 1.55)} kcal/day`;
       }
-      if (p === 'pace') return `Pace: ${(b / (a || 1)).toFixed(2)} min/km · Speed: ${((a / (b || 1)) * 60).toFixed(2)} km/h`;
-      if (p === 'margin') return `Profit: ${(b - a).toFixed(2)}\nGross Margin: ${(((b - a) / (b || 1)) * 100).toFixed(2)}%`;
-      if (p === 'markup') return `Markup: ${(((b - a) / (a || 1)) * 100).toFixed(2)}%\nMargin: ${(((b - a) / (b || 1)) * 100).toFixed(2)}%`;
-      if (p === 'breakeven') return `Break-even units: ${Math.ceil(a / Math.max(0.01, b - c))}`;
-      if (p === 'roi') return `Net Gain: ${(b - a).toFixed(2)}\nROI: ${(((b - a) / (a || 1)) * 100).toFixed(2)}%`;
-      if (p === 'roas') return `ROAS: ${(b / (a || 1)).toFixed(2)}×`;
-      if (p === 'cpc') return `CPC: ${(a / (b || 1)).toFixed(4)}`;
-      if (p === 'cpm') return `CPM: ${((a / (b || 1)) * 1000).toFixed(2)}`;
-      if (p === 'ctr') return `CTR: ${((b / (a || 1)) * 100).toFixed(2)}%`;
-      if (p === 'conv') return `Conversion Rate: ${((b / (a || 1)) * 100).toFixed(2)}%`;
+      if (p === 'pace') return a <= 0 || b <= 0 ? 'Distance and time must be > 0.' : `Pace: ${(b / a).toFixed(2)} min/km · Speed: ${((a / b) * 60).toFixed(2)} km/h`;
+      if (p === 'margin') return b === 0 ? 'Revenue cannot be 0.' : `Profit: ${(b - a).toFixed(2)}\nGross Margin: ${(((b - a) / b) * 100).toFixed(2)}%`;
+      if (p === 'markup') return a === 0 || b === 0 ? 'Cost and selling price must be non-zero.' : `Markup: ${(((b - a) / a) * 100).toFixed(2)}%\nMargin: ${(((b - a) / b) * 100).toFixed(2)}%`;
+      if (p === 'breakeven') return b <= c ? 'Unit price must exceed unit cost to break even.' : `Break-even units: ${Math.ceil(a / (b - c))}`;
+      if (p === 'roi') return a === 0 ? 'Invested amount cannot be 0.' : `Net Gain: ${(b - a).toFixed(2)}\nROI: ${(((b - a) / a) * 100).toFixed(2)}%`;
+      if (p === 'roas') return a === 0 ? 'Ad spend cannot be 0.' : `ROAS: ${(b / a).toFixed(2)}×`;
+      if (p === 'cpc') return b === 0 ? 'Clicks cannot be 0.' : `CPC: ${(a / b).toFixed(4)}`;
+      if (p === 'cpm') return b === 0 ? 'Impressions cannot be 0.' : `CPM: ${((a / b) * 1000).toFixed(2)}`;
+      if (p === 'ctr') return a === 0 ? 'Impressions cannot be 0.' : `CTR: ${((b / a) * 100).toFixed(2)}%`;
+      if (p === 'conv') return a === 0 ? 'Visits cannot be 0.' : `Conversion Rate: ${((b / a) * 100).toFixed(2)}%`;
       if (p === 'commission') return `Commission (${b}%): ${((a * b) / 100).toFixed(2)}`;
       if (p === 'revenue') return `Projected Revenue: ${(a * b).toFixed(2)}`;
-      if (p === 'freelance') return `Target Hourly Rate: ${(a / Math.max(1, b * c)).toFixed(2)} / hr`;
+      if (p === 'freelance') return b <= 0 || c <= 0 ? 'Billable hours and weeks must be > 0.' : `Target Hourly Rate: ${(a / (b * c)).toFixed(2)} / hr`;
       if (p === 'invoice-hours') return `Total Billable: ${(a * b).toFixed(2)}`;
       return '';
     } catch (err) {
       return `Error: ${err instanceof Error ? err.message : String(err)}`;
     }
-  }, [p, expr, a, b, c, baseIn, dateA, dateB, daysOffset, epochSec, unitFamily, uVal, uFrom, uTo]);
+  }, [p, expr, a, b, c, packBPrice, baseIn, dateA, dateB, daysOffset, epochSec, unitFamily, uVal, uFrom, uTo]);
 
   const isDoc = p.startsWith('doc-');
   const isTimer = p === 'timer' || p === 'stopwatch' || p === 'pomodoro';
@@ -248,10 +292,10 @@ export default function CalculatorFinanceWorkspace(props: Props) {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
-                <input type="text" value={docVendor} onChange={(e) => setDocVendor(e.target.value)} placeholder="From / Vendor" className="cq-well rounded-lg px-3 py-2" />
-                <input type="text" value={docClient} onChange={(e) => setDocClient(e.target.value)} placeholder="Bill To / Client" className="cq-well rounded-lg px-3 py-2" />
-                <input type="text" value={docNumber} onChange={(e) => setDocNumber(e.target.value)} placeholder="Doc #" className="cq-well rounded-lg px-3 py-2 font-mono" />
-                <input type="number" value={taxPct} onChange={(e) => setTaxPct(Number(e.target.value))} placeholder="Tax %" className="cq-well rounded-lg px-3 py-2 font-mono" />
+                <input type="text" value={docVendor} onChange={(e) => setDocVendor(e.target.value)} aria-label="Vendor name" placeholder="From / Vendor" className="cq-well rounded-lg px-3 py-2" />
+                <input type="text" value={docClient} onChange={(e) => setDocClient(e.target.value)} aria-label="Client name" placeholder="Bill To / Client" className="cq-well rounded-lg px-3 py-2" />
+                <input type="text" value={docNumber} onChange={(e) => setDocNumber(e.target.value)} aria-label="Document number" placeholder="Doc #" className="cq-well rounded-lg px-3 py-2 font-mono" />
+                <input type="number" value={taxPct} onChange={(e) => setTaxPct(Number(e.target.value))} aria-label="Tax percentage" placeholder="Tax %" className="cq-well rounded-lg px-3 py-2 font-mono" />
               </div>
               <label className="block space-y-1">
                 <span className="cq-text-dim font-mono uppercase">Line items (Description, Qty, Unit Price)</span>
@@ -268,21 +312,21 @@ export default function CalculatorFinanceWorkspace(props: Props) {
                   <div className="text-lg font-bold">{tool.name}</div>
                   <div className="text-xs text-slate-600">{docVendor}</div>
                 </div>
-                <div className="text-right font-mono text-xs text-slate-600">
+                <div className="text-end font-mono text-xs text-slate-600">
                   <div>{docNumber}</div>
                   <div>{new Date().toISOString().slice(0, 10)}</div>
                 </div>
               </div>
               <div className="text-xs text-slate-700">To: <strong>{docClient}</strong></div>
-              <table className="w-full text-left text-xs">
-                <thead><tr className="border-b border-slate-200 text-slate-500"><th className="py-1">Item</th><th>Qty</th><th>Rate</th><th className="text-right">Total</th></tr></thead>
+              <table className="w-full text-start text-xs">
+                <thead><tr className="border-b border-slate-200 text-slate-500"><th className="py-1">Item</th><th>Qty</th><th>Rate</th><th className="text-end">Total</th></tr></thead>
                 <tbody>
                   {parsedDocRows.map((r, i) => (
-                    <tr key={i} className="border-b border-slate-100"><td className="py-1.5">{r.desc}</td><td>{r.qty}</td><td>{r.price.toFixed(2)}</td><td className="text-right font-mono">{r.total.toFixed(2)}</td></tr>
+                    <tr key={i} className="border-b border-slate-100"><td className="py-1.5">{r.desc}</td><td>{r.qty}</td><td>{r.price.toFixed(2)}</td><td className="text-end font-mono">{r.total.toFixed(2)}</td></tr>
                   ))}
                 </tbody>
               </table>
-              <div className="space-y-1 text-right font-mono text-xs">
+              <div className="space-y-1 text-end font-mono text-xs">
                 <div>Subtotal: {docSub.toFixed(2)}</div>
                 <div>Tax ({taxPct}%): {docTax.toFixed(2)}</div>
                 <div className="text-base font-bold">Total: {(docSub + docTax).toFixed(2)}</div>
@@ -309,7 +353,7 @@ export default function CalculatorFinanceWorkspace(props: Props) {
             )}
             {isUnitConverter && (
               <div className="flex flex-wrap items-center gap-2">
-                <select value={unitFamily} onChange={(e) => {
+                <select aria-label="Unit family" value={unitFamily} onChange={(e) => {
                   const fam = e.target.value as UnitFamily;
                   setUnitFamily(fam);
                   const opts = fam === 'temperature' ? ['C', 'F', 'K'] : Object.keys(UNIT_FACTORS[fam]);
@@ -318,27 +362,36 @@ export default function CalculatorFinanceWorkspace(props: Props) {
                 }} className="cq-well rounded-lg px-2 py-2">
                   {['storage', 'length', 'area', 'volume', 'weight', 'speed', 'temperature'].map((f) => <option key={f}>{f}</option>)}
                 </select>
-                <input type="number" value={uVal} onChange={(e) => setUVal(Number(e.target.value))} className="cq-well w-32 rounded-lg px-3 py-2 font-mono" />
-                <select value={uFrom} onChange={(e) => setUFrom(e.target.value)} className="cq-well rounded-lg px-2 py-2">{unitOptions.map((u) => <option key={u}>{u}</option>)}</select>
+                <input type="number" aria-label="Unit value" value={uVal} onChange={(e) => setUVal(Number(e.target.value))} className="cq-well w-32 rounded-lg px-3 py-2 font-mono" />
+                <select aria-label="From unit" value={uFrom} onChange={(e) => setUFrom(e.target.value)} className="cq-well rounded-lg px-2 py-2">{unitOptions.map((u) => <option key={u}>{u}</option>)}</select>
                 <span>→</span>
-                <select value={uTo} onChange={(e) => setUTo(e.target.value)} className="cq-well rounded-lg px-2 py-2">{unitOptions.map((u) => <option key={u}>{u}</option>)}</select>
+                <select aria-label="To unit" value={uTo} onChange={(e) => setUTo(e.target.value)} className="cq-well rounded-lg px-2 py-2">{unitOptions.map((u) => <option key={u}>{u}</option>)}</select>
               </div>
             )}
             {(p === 'date-diff' || p === 'working-days' || p === 'add-days' || p === 'age' || p === 'week') && (
               <div className="flex flex-wrap gap-2">
-                <input type="date" value={dateA} onChange={(e) => setDateA(e.target.value)} className="cq-well rounded-lg px-3 py-2 font-mono" />
-                {(p === 'date-diff' || p === 'working-days') && <input type="date" value={dateB} onChange={(e) => setDateB(e.target.value)} className="cq-well rounded-lg px-3 py-2 font-mono" />}
-                {p === 'add-days' && <input type="number" value={daysOffset} onChange={(e) => setDaysOffset(Number(e.target.value))} className="cq-well w-28 rounded-lg px-3 py-2 font-mono" />}
+                <input type="date" aria-label="Start date" value={dateA} onChange={(e) => setDateA(e.target.value)} className="cq-well rounded-lg px-3 py-2 font-mono" />
+                {(p === 'date-diff' || p === 'working-days') && <input type="date" aria-label="End date" value={dateB} onChange={(e) => setDateB(e.target.value)} className="cq-well rounded-lg px-3 py-2 font-mono" />}
+                {p === 'add-days' && <input type="number" aria-label="Days offset" value={daysOffset} onChange={(e) => setDaysOffset(Number(e.target.value))} className="cq-well w-28 rounded-lg px-3 py-2 font-mono" />}
               </div>
             )}
             {p === 'timestamp' && (
-              <input type="number" value={epochSec} onChange={(e) => setEpochSec(Number(e.target.value))} className="cq-well w-48 rounded-lg px-3 py-2 font-mono" />
+              <input type="number" aria-label="Unix timestamp in seconds" value={epochSec} onChange={(e) => setEpochSec(Number(e.target.value))} className="cq-well w-48 rounded-lg px-3 py-2 font-mono" />
             )}
             {!['sci', 'base', 'date-diff', 'working-days', 'add-days', 'age', 'week', 'timestamp', 'timezone'].includes(p) && !isUnitConverter && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">{def[3]}</span><input type="number" step="any" value={a} onChange={(e) => setA(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
-                <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">{def[4]}</span><input type="number" step="any" value={b} onChange={(e) => setB(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
-                <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">{def[5]}</span><input type="number" step="any" value={c} onChange={(e) => setC(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
+              <div className={`grid grid-cols-1 gap-3 ${p === 'unit-price' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+                {def[3] !== 'Unused' && (
+                  <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">{def[3]}</span><input type="number" step="any" value={a} onChange={(e) => setA(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
+                )}
+                {def[4] !== 'Unused' && (
+                  <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">{def[4]}</span><input type="number" step="any" value={b} onChange={(e) => setB(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
+                )}
+                {p === 'unit-price' && (
+                  <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">Pack B Price</span><input type="number" step="any" value={packBPrice} onChange={(e) => setPackBPrice(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
+                )}
+                {def[5] !== 'Unused' && (
+                  <label className="space-y-1"><span className="cq-text-dim font-mono uppercase">{def[5]}</span><input type="number" step="any" value={c} onChange={(e) => setC(Number(e.target.value))} className="cq-well w-full rounded-lg px-3 py-2 font-mono" /></label>
+                )}
               </div>
             )}
 

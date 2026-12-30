@@ -9,6 +9,7 @@ import {
   imageToAscii,
   type ImageFilterPreset
 } from '../../lib/ops/image-ops.ts';
+import { sanitizeSvgMarkup } from '../../lib/ops/sanitize.ts';
 import { formatBytes } from '../../lib/pack-manager.ts';
 import { WorkspaceFrame } from './WorkspaceFrame.tsx';
 
@@ -87,6 +88,7 @@ export default function ImageStudioWorkspace(props: Props) {
     const ab = new ArrayBuffer(raw.byteLength);
     new Uint8Array(ab).set(raw);
     const bmp = await createImageBitmap(new Blob([ab], { type: mime }));
+    try {
     const w = Math.max(1, Math.round((bmp.width * activeScale) / 100));
     const h = Math.max(1, Math.round((bmp.height * activeScale) / 100));
     const canvas = canvasRef.current ?? document.createElement('canvas');
@@ -189,7 +191,6 @@ export default function ImageStudioWorkspace(props: Props) {
       ctx.strokeRect(0, 0, canvas.width, canvas.height);
     }
 
-    bmp.close();
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     let filtered = activeFilter === 'none' ? imgData : applyImageFilter(imgData, activeFilter, activeIntensity);
     if (p === 'compare') {
@@ -215,6 +216,9 @@ export default function ImageStudioWorkspace(props: Props) {
     }
     setPreviewMeta(`${canvas.width} × ${canvas.height}px (${((canvas.width * canvas.height) / 1e6).toFixed(2)} MP) · ${formatBytes(raw.byteLength)}`);
     return filtered;
+    } finally {
+      bmp.close();
+    }
   };
 
   const renderStitched = async (list: { name: string; type: string; bytes: Uint8Array }[]): Promise<void> => {
@@ -295,10 +299,12 @@ export default function ImageStudioWorkspace(props: Props) {
           const pngBlob = await new Promise<Blob>((resolve, reject) =>
             canvasRef.current!.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG export failed'))), 'image/png')
           );
-          const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+          const rawPng = new Uint8Array(await pngBlob.arrayBuffer());
+          const opt = await compressImageWasm(rawPng, 'image/png', { format: 'oxipng', quality: 100, oxipngLevel: 2 });
+          if (opt.guardTriggered) keptOriginal = true;
           const base = item.name.replace(/\.[^.]+$/, '');
-          downloadBytes(pngBytes, `${base}-chroniq.png`, 'image/png');
-          savedTotal += pngBytes.byteLength;
+          downloadBytes(opt.bytes, `${base}-chroniq.png`, 'image/png');
+          savedTotal += opt.bytes.byteLength;
           continue;
         }
         const pixels = format !== 'oxipng'
@@ -364,14 +370,25 @@ export default function ImageStudioWorkspace(props: Props) {
       <div className="cq-panel space-y-4 rounded-2xl p-4 sm:p-5 text-xs">
         {isSvg ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <textarea rows={9} value={svgText} onChange={(e) => setSvgText(e.target.value)} className="cq-well rounded-xl p-3 font-mono" />
+            <textarea rows={9} value={svgText} onChange={(e) => setSvgText(e.target.value)} aria-label="SVG markup input" className="cq-well rounded-xl p-3 font-mono" />
             <div className="space-y-3">
               <pre className="cq-panel-elevated overflow-auto rounded-xl p-3 font-mono text-[11px]">
-                {svgText.replace(/<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').trim()}
+                {(() => {
+                  try { return sanitizeSvgMarkup(svgText); } catch (err) { return `Error: ${err instanceof Error ? err.message : String(err)}`; }
+                })()}
               </pre>
               <button
                 type="button"
-                onClick={() => downloadBytes(new TextEncoder().encode(svgText.replace(/<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').trim()), 'optimized.svg', 'image/svg+xml')}
+                onClick={() => {
+                  try {
+                    setError(null);
+                    const safe = sanitizeSvgMarkup(svgText);
+                    downloadBytes(new TextEncoder().encode(safe), 'optimized.svg', 'image/svg+xml');
+                    setStatus(`Downloaded sanitized SVG (${formatBytes(safe.length)})`);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : String(err));
+                  }
+                }}
                 className="cq-btn-brand inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-semibold"
               >
                 <Download className="h-3.5 w-3.5" /> Download Clean SVG
@@ -380,7 +397,7 @@ export default function ImageStudioWorkspace(props: Props) {
           </div>
         ) : isTextFav ? (
           <div className="flex flex-wrap items-center gap-5">
-            <input type="text" value={overlayText} onChange={(e) => setOverlayText(e.target.value)} className="cq-well w-48 rounded-lg px-3 py-2 font-mono" />
+            <input type="text" value={overlayText} onChange={(e) => setOverlayText(e.target.value)} aria-label="Favicon initials" className="cq-well w-48 rounded-lg px-3 py-2 font-mono" />
             <svg viewBox="0 0 128 128" className="h-28 w-28 rounded-2xl border cq-divider">
               <rect width="128" height="128" rx="24" fill="#070b14" />
               <text x="64" y="80" textAnchor="middle" fill="#38bdf8" fontFamily="sans-serif" fontWeight="700" fontSize="54">
@@ -531,7 +548,8 @@ export default function ImageStudioWorkspace(props: Props) {
                 {swatches.map((hex, i) => (
                   <g key={`${hex}-${i}`}>
                     <rect x={i * 80} y={0} width={80} height={48} fill={hex} />
-                    <text x={i * 80 + 40} y={64} textAnchor="middle" fill="#94a3b8" fontFamily="monospace" fontSize={11}>{hex}</text>
+                    <rect x={i * 80} y={48} width={80} height={24} fill="#ffffff" />
+                    <text x={i * 80 + 40} y={64} textAnchor="middle" fill="#1e293b" fontFamily="monospace" fontSize={11}>{hex}</text>
                   </g>
                 ))}
               </svg>

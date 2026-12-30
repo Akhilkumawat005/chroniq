@@ -33,15 +33,17 @@ export async function loadQpdfFactory(): Promise<QpdfFactory> {
   return candidate;
 }
 
-async function initQpdf(
+export async function initQpdf(
   wasmBinary: ArrayBuffer,
-  createQpdf?: QpdfFactory
+  createQpdf?: QpdfFactory,
+  initTimeoutMs = 15_000
 ): Promise<{ qpdf: QpdfModuleLike; stderrLines: string[] }> {
   const factory = createQpdf ?? (await loadQpdfFactory());
   const stderrLines: string[] = [];
   let instantiateError: unknown = null;
   let settled = false;
   let timerId: ReturnType<typeof globalThis.setTimeout> | undefined;
+  const startedAt = Date.now();
   const qpdf = await Promise.race([
     factory({
       noInitialRun: true,
@@ -65,6 +67,8 @@ async function initQpdf(
         if (settled) return;
         if (instantiateError !== null) {
           reject(instantiateError);
+        } else if (Date.now() - startedAt >= initTimeoutMs) {
+          reject(new Error(`qpdf-wasm initialization timed out after ${initTimeoutMs} ms.`));
         } else {
           timerId = globalThis.setTimeout(check, 25);
         }
@@ -171,7 +175,7 @@ export async function repairPdfWithQpdf(
   if ((pass3.rc === 0 || pass3.rc === 3) && pass3.bytes !== null) {
     return {
       bytes: pass3.bytes,
-      warnings: ['Salvaged broken xref/trailer via full object rescan, then linearized with qpdf.', ...pass1.warnings],
+      warnings: ['Salvaged broken xref/trailer via full object rescan, then linearized with qpdf.', ...pass3.warnings],
       exitCode: pass3.rc,
       linearized: true,
       recoveryMethod: 'pdflib-salvage+qpdf-linearize'
@@ -179,7 +183,7 @@ export async function repairPdfWithQpdf(
   }
   return {
     bytes: salvaged,
-    warnings: ['Salvaged broken xref/trailer via full object rescan.', ...pass1.warnings],
+    warnings: ['Salvaged broken xref/trailer via full object rescan.', ...pass2.warnings],
     exitCode: 0,
     linearized: false,
     recoveryMethod: 'pdflib-salvage'

@@ -91,7 +91,7 @@ export function ChroniqHome(props: ChroniqHomeProps) {
           </p>
 
           {/* Elevated Command Search */}
-          <div className="relative mx-auto max-w-xl text-left">
+          <div className="relative mx-auto max-w-xl text-start">
             <div className="cq-search-bar flex items-center gap-3 rounded-xl px-4 py-2.5">
               <Search className="h-4 w-4 shrink-0 cq-text-dim" aria-hidden="true" />
               <input
@@ -123,7 +123,7 @@ export function ChroniqHome(props: ChroniqHomeProps) {
                 role="listbox"
                 aria-label="Matching tools"
                 data-testid="hero-search-results"
-                className="cq-panel absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-xl p-1.5 shadow-2xl"
+                className="cq-panel absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-xl p-1.5 shadow-2xl"
               >
                 {liveMatches.map((t) => (
                   <button
@@ -135,7 +135,7 @@ export function ChroniqHome(props: ChroniqHomeProps) {
                       setHeroQuery('');
                       props.onOpenTool(t);
                     }}
-                    className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-zinc-500/10"
+                    className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-start transition hover:bg-zinc-500/10"
                   >
                     <FamilyIcon category={t.category} />
                     <div className="min-w-0 flex-1">
@@ -241,7 +241,7 @@ export function ChroniqHome(props: ChroniqHomeProps) {
                 type="button"
                 onClick={() => props.onOpenTool(tool)}
                 data-testid={`quick-${tool.id}`}
-                className="cq-panel cq-hover-card flex flex-col justify-between gap-4 rounded-xl p-4 text-left"
+                className="cq-panel cq-hover-card flex flex-col justify-between gap-4 rounded-xl p-4 text-start"
               >
                 <div className="flex items-start gap-3">
                   <FamilyIcon category={tool.category} size="md" />
@@ -283,7 +283,7 @@ export function ChroniqHome(props: ChroniqHomeProps) {
                   type="button"
                   onClick={() => props.onSelectCategory(cat.id)}
                   data-testid={`cat-card-${cat.id}`}
-                  className="cq-panel cq-hover-card flex items-start justify-between gap-3 rounded-xl p-4 text-left"
+                  className="cq-panel cq-hover-card flex items-start justify-between gap-3 rounded-xl p-4 text-start"
                 >
                   <div className="min-w-0 space-y-2">
                     <FamilyIcon category={cat.id} size="md" />
@@ -322,7 +322,7 @@ export function ChroniqHome(props: ChroniqHomeProps) {
                     key={t.id}
                     type="button"
                     onClick={() => props.onOpenTool(t)}
-                    className="cq-well cq-hover-card truncate rounded-lg px-3 py-2 text-left text-xs font-medium"
+                    className="cq-well cq-hover-card truncate rounded-lg px-3 py-2 text-start text-xs font-medium"
                   >
                     {t.name}
                   </button>
@@ -362,7 +362,7 @@ export function ChroniqHome(props: ChroniqHomeProps) {
           <button
             type="button"
             onClick={props.onOpenIsolation}
-            className="cq-panel cq-hover-card flex flex-col gap-2.5 rounded-xl p-5 text-left"
+            className="cq-panel cq-hover-card flex flex-col gap-2.5 rounded-xl p-5 text-start"
           >
             <ShieldCheck className="h-4 w-4 text-emerald-500" />
             <h3 className="text-sm font-semibold">No file uploads</h3>
@@ -382,7 +382,7 @@ export function ChroniqHome(props: ChroniqHomeProps) {
           <button
             type="button"
             onClick={props.onOpenPacks}
-            className="cq-panel cq-hover-card flex flex-col gap-2.5 rounded-xl p-5 text-left"
+            className="cq-panel cq-hover-card flex flex-col gap-2.5 rounded-xl p-5 text-start"
           >
             <HardDrive className="h-4 w-4 cq-text-soft" />
             <h3 className="text-sm font-semibold">Fast to load &amp; works offline</h3>

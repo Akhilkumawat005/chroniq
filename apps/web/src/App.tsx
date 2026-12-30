@@ -278,19 +278,32 @@ export function App() {
     try { return encodeRecipeFragment(recipe); } catch { return '#recipe='; }
   }, [recipe]);
 
-  const handleToggleVolatile = (): void => {
+  const handleToggleVolatile = useCallback((): void => {
     const next = !volatileRamOnly;
+    // Zeroize active owned buffers in React state before switching mode.
+    if (inputFile?.buffer !== undefined) {
+      new Uint8Array(inputFile.buffer).fill(0);
+    }
+    if (report !== null) {
+      for (const stage of report.stages) {
+        if (stage.artifact.buffer !== undefined) {
+          new Uint8Array(stage.artifact.buffer).fill(0);
+        }
+      }
+    }
+    const wiped = storageRef.current?.wipeVolatile() ?? 0;
     storageRef.current?.setVolatileRamOnly(next);
+    isolateBridge.disposeAll();
     setVolatileRamOnly(next);
+    setInputFile(null);
+    setReport(null);
     if (next) {
       setHistory([]);
-      setStatusNotice('Volatile RAM-Only Mode ON — zero OPFS/IDB/localStorage/Cache writes.');
+      setStatusNotice(`Volatile RAM-Only Mode ON — zero OPFS/IDB/localStorage/Cache writes; wiped ${formatBytes(wiped)} tracked RAM and cleared worker vaults.`);
     } else {
-      const wiped = storageRef.current?.wipeVolatile() ?? 0;
-      setStatusNotice(`Volatile RAM-Only Mode OFF — wiped ${formatBytes(wiped)} tracked RAM.`);
+      setStatusNotice(`Volatile RAM-Only Mode OFF — wiped ${formatBytes(wiped)} tracked RAM and cleared worker vaults.`);
     }
-    setInputFile((prev) => (prev === null ? null : { ...prev, volatile: next }));
-  };
+  }, [volatileRamOnly, inputFile, report]);
 
   const handleRunProbe = async (): Promise<void> => {
     setIsolationResult(await isolateBridge.runIsolationProbe());
@@ -359,7 +372,7 @@ export function App() {
     { id: 'cmd-probe', label: 'Run Verify Isolation Probe', group: 'Security', detail: 'Deliberate blocked fetch inside Zone B', onSelect: () => setIsolationOpen(true) },
     { id: 'cmd-volatile', label: volatileRamOnly ? 'Disable Volatile RAM-Only Mode' : 'Enable Volatile RAM-Only Mode', group: 'Privacy', detail: 'Block all persistent writes and zeroize RAM', onSelect: handleToggleVolatile },
     { id: 'cmd-theme', label: theme === 'dark' ? 'Switch to Ice Light Theme' : 'Switch to Midnight Dark Theme', group: 'UI', detail: 'Toggle color palette', onSelect: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) }
-  ], [openTool, volatileRamOnly, theme]);
+  ], [openTool, volatileRamOnly, theme, handleToggleVolatile]);
 
   const activeTool = activeToolId !== null ? TOOL_BY_ID[activeToolId] ?? null : null;
 
@@ -505,7 +518,7 @@ export function App() {
 
         {activeTab === 'ai' && (
           <div className="mx-auto max-w-6xl px-4 py-6">
-            <AiStudioPanel volatileRamOnly={volatileRamOnly} onOpenPackManager={() => setPacksOpen(true)} />
+            <AiStudioPanel volatileRamOnly={volatileRamOnly} />
           </div>
         )}
 

@@ -65,10 +65,12 @@ export class DualModeStorageManager {
 
   setVolatileRamOnly(enabled: boolean): void {
     if (enabled && !this.volatileRamOnly) {
-      // Tear down any active OPFS worker immediately and reject in-flight promises.
+      // Tear down any active OPFS worker immediately, reject in-flight promises, and wipe volatile RAM/cache.
       this.rejectAllPending('OPFS worker terminated because Volatile RAM-Only Mode was enabled.');
       this.opfsWorker?.terminate();
       this.opfsWorker = null;
+      this.volatileArena.wipeAll();
+      this.metadata.clearVolatileCache();
     }
     if (!enabled && this.volatileRamOnly) {
       this.volatileArena.wipeAll();

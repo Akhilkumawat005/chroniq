@@ -129,7 +129,7 @@ export function ChroniqCatalog({
               type="button"
               onClick={() => onOpenTool(tool)}
               data-testid={`tool-card-${tool.id}`}
-              className="cq-panel cq-hover-card flex flex-col justify-between gap-3 rounded-xl p-4 text-left"
+              className="cq-panel cq-hover-card flex flex-col justify-between gap-3 rounded-xl p-4 text-start"
             >
               <div className="flex items-start gap-3">
                 <FamilyIcon category={tool.category} size="md" />

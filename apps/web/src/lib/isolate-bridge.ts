@@ -130,6 +130,13 @@ export class IsolateBridge {
     });
   }
 
+  disposeAll(): void {
+    const target = this.iframe?.contentWindow;
+    if (target !== null && target !== undefined) {
+      target.postMessage({ kind: 'worker-dispose' }, window.location.origin);
+    }
+  }
+
   async runWorker(
     workerKind: 'inspect' | 'transform' | 'forensics' | 'pdf-ooxml' | 'pii',
     nodeId: string,

@@ -2,27 +2,35 @@
   "schemaVersion": 1,
   "project": "Chroniq",
   "rigorTier": "Tier 2 (with Tier 3 supply-chain controls)",
+  "statusVocabulary": [
+    "NOT STARTED",
+    "IN PROGRESS",
+    "IMPLEMENTED — NOT VERIFIED",
+    "VERIFIED",
+    "BLOCKED",
+    "NOT APPLICABLE"
+  ],
   "features": [
     {
       "id": "core-csp-isolation",
       "area": "security",
-      "status": "verified",
+      "status": "VERIFIED",
       "title": "Two-zone CSP (connect-src 'self' / 'none') & live Verify Privacy probe",
       "acceptance": "Zone B blocks fetch('./__isolation_probe__') and captures SecurityPolicyViolationEvent; 0 outbound requests in offline Playwright E2E.",
-      "evidence": ["tests/e2e/offline-workbench.spec.ts", "scripts/audit-static.mjs"]
+      "evidence": ["tests/e2e/offline-workbench.spec.ts", "tests/e2e/pdf-suite.spec.ts", "scripts/audit-static.mjs"]
     },
     {
       "id": "core-opfs-volatile",
       "area": "storage",
-      "status": "verified",
-      "title": "Dual-mode OPFS 2 MB chunked streaming & Private Mode buffer zeroization",
-      "acceptance": "Volatile mode refuses OPFS/IDB/localStorage/Cache writes and calls .fill(0) on tracked buffers.",
-      "evidence": ["tests/unit/storage-volatile.test.ts"]
+      "status": "VERIFIED",
+      "title": "Dual-mode OPFS 2 MB chunked streaming & Private Mode buffer/vault cleanup",
+      "acceptance": "Volatile mode refuses OPFS/IDB/localStorage/Cache writes, wipes tracked Uint8Array buffers with 0x00, and disposes Zone B worker vaults.",
+      "evidence": ["tests/unit/storage-volatile.test.ts", "apps/web/src/App.tsx", "apps/web/src/workers/pii-firewall.worker.ts"]
     },
     {
       "id": "core-recipe-pipeline",
       "area": "core",
-      "status": "verified",
+      "status": "VERIFIED",
       "title": "PipelineNode contract, Recipe AST executor & #recipe= URL-fragment codec",
       "acceptance": "Round-trips Recipe ASTs, inspects intermediate stages, supports abort handling.",
       "evidence": ["tests/unit/pipeline-executor.test.ts", "tests/unit/recipe-codec.test.ts"]
@@ -30,47 +38,55 @@
     {
       "id": "catalog-575-tools",
       "area": "web",
-      "status": "verified",
-      "title": "575 unique tools across 12 families projected into 11 lazy workspaces",
-      "acceptance": "All 575 tool IDs unique, zero brand contamination, offline PDF↔DOCX/PPTX/XLSX, Repair PDF, PDF-to-Markdown, 2-file Compare, interactive Edit/Redact/Forms/Scan PDF tools wired.",
+      "status": "VERIFIED",
+      "title": "575 unique tools across 12 families projected into 11 lazy workspaces (35 presets)",
+      "acceptance": "Exact 575 unique tool IDs, zero brand contamination, scrub-pdf-metadata wired to pdf.scrub.deep, library-only presets labeled honestly.",
       "evidence": ["tests/unit/catalog-full.test.ts", "tests/e2e/offline-workbench.spec.ts"]
     },
     {
       "id": "studio-compress-ooxml",
       "area": "engine",
-      "status": "verified",
+      "status": "VERIFIED",
       "title": "MozJPEG / OxiPNG / WebP / AVIF + formula-safe OOXML & PDF target-size compression",
-      "acceptance": "Monotonic no-bloat guard, 250 MB ZIP-bomb RAM guard, Excel formula preservation.",
-      "evidence": ["tests/unit/compress-ooxml.test.ts"]
+      "acceptance": "Monotonic no-bloat guard, streaming 250 MB ZIP-bomb & >250x ratio guards, null-prototype & .. rejection, Excel formula preservation.",
+      "evidence": ["tests/unit/compress-ooxml.test.ts", "tests/e2e/pdf-suite.spec.ts"]
     },
     {
-      "id": "studio-pdf-compliance",
+      "id": "studio-pdf-suite-hardened",
       "area": "engine",
-      "status": "verified",
-      "title": "PDF 2.0 AES-256 locking, incremental PKCS#7 signing & deep forensic scrubbers",
-      "acceptance": "Rejects RC4-only, inspects /Info vs XMP, strips JPEG APP1/COM & trailing EOI bytes.",
-      "evidence": ["tests/unit/pdf-compliance.test.ts", "tests/unit/crypto-hygiene.test.ts"]
+      "status": "VERIFIED",
+      "title": "Hardened local PDF suite (multi-page 200 DPI redact, qpdf unlock/repair, deep scrub, resize, forms, compare, scan, HTML, PDF↔Office)",
+      "acceptance": "All 13 workflows pass offline Playwright E2E with 0 outbound requests; multi-page redact leaks 0 raw text/metadata; Office ZIP parser enforces guards and emits Unicode/truncation warnings.",
+      "evidence": ["tests/unit/office-convert.test.ts", "tests/e2e/pdf-suite.spec.ts"]
     },
     {
       "id": "studio-data-forensics",
       "area": "engine",
-      "status": "verified",
+      "status": "VERIFIED",
       "title": "HAR secret sanitizer + visual diff, Protobuf wire, MsgPack/CBOR, X.509, Argon2id & Hyparquet",
-      "acceptance": "Redacts cookies, Authorization, JWT, API keys, POST bodies; OWASP Argon2id/PBKDF2 minimums enforced.",
-      "evidence": ["tests/unit/data-forensics.test.ts", "tests/unit/crypto-hygiene.test.ts"]
+      "acceptance": "Redacts cookies, Authorization, JWT, API keys, POST bodies; OWASP Argon2id/PBKDF2 minimums enforced; CSV formula neutralization.",
+      "evidence": ["tests/unit/data-forensics.test.ts", "tests/unit/crypto-hygiene.test.ts", "tests/unit/security-audit-regressions.test.ts"]
+    },
+    {
+      "id": "dev-regex-worker-redos",
+      "area": "security",
+      "status": "VERIFIED",
+      "title": "Killable 500 ms Dedicated Web Worker for user-supplied regex evaluation",
+      "acceptance": "Worker evaluates normal regexes and terminates after 500 ms on catastrophic backtracking (a+)+$ without freezing the main thread.",
+      "evidence": ["apps/web/src/workers/regex.worker.ts", "apps/web/src/components/workspaces/DeveloperWorkspace.tsx", "tests/e2e/pdf-suite.spec.ts"]
     },
     {
       "id": "qr-iso18004-p2p",
       "area": "web",
-      "status": "verified",
+      "status": "VERIFIED",
       "title": "ISO/IEC 18004 QR v1-v10 (auto 8-mask, 4-module quiet zone) & Send to Phone drawer",
-      "acceptance": "Default Text/Link mode encodes clickable current URL; OpenCV decodes v1-v10 up to 213 UTF-8 bytes; Multi-Frame WBQ1 round-trips & rejects tampering.",
-      "evidence": ["tests/unit/phase4.test.ts", "tests/e2e/offline-workbench.spec.ts"]
+      "acceptance": "Escaped Wi-Fi/vCard/SVG attributes, clickable default URL, Multi-Frame WBQ1 round-trips & rejects tampering.",
+      "evidence": ["tests/unit/catalog-full.test.ts", "tests/unit/office-convert.test.ts", "tests/unit/phase4.test.ts", "tests/e2e/offline-workbench.spec.ts"]
     },
     {
       "id": "plugin-sandbox-mcp",
       "area": "companion",
-      "status": "verified",
+      "status": "VERIFIED",
       "title": "QuickJS-WASM Plugin SDK & local stdio MCP CLI (OFFLINE=true)",
       "acceptance": "Blocks fetch/window/storage escape, trips 3-crash circuit breaker, rejects allow-scripts + allow-same-origin, fails closed when OFFLINE=true.",
       "evidence": ["tests/unit/phase4.test.ts"]
@@ -78,42 +94,34 @@
     {
       "id": "ci-pages-supply-chain",
       "area": "infra",
-      "status": "verified",
-      "title": "SHA-pinned GitHub Pages deploy, CycloneDX SBOM & Sigstore SLSA v1.1 provenance",
-      "acceptance": "All 8 unique GitHub Actions pinned to 40-char SHAs; release.yml and pages.yml pass on public repo.",
-      "evidence": [".github/workflows/release.yml", ".github/workflows/pages.yml", "scripts/generate-sri.mjs"]
-    },
-    {
-      "id": "pdf-unlock-render-extract",
-      "area": "engine",
-      "status": "verified",
-      "title": "Offline PDF unlock (qpdf-wasm Zone B), PDF-to-Images, and PDF-to-Text (pdfjs-dist)",
-      "acceptance": "Decrypts AES-256 PDF via pre-fetched qpdf.wasm in Zone B (connect-src 'none'), rejects wrong password, extracts text and renders crisp PNG/JPEG/WebP via same-origin pdf.worker.min.mjs with 0 external requests.",
-      "evidence": ["packages/engines/pdf-compliance/src/pdf-decrypt.ts", "packages/engines/pdf-compliance/src/pdf-render.ts"]
-    },
-    {
-      "id": "tier2-ai-weights",
-      "area": "ai",
-      "status": "removed_from_live_ui",
-      "title": "Unbundled Tier 2 ONNX AI weights (BEN2, PaddleOCR, Moonshine) — removed from live UI",
-      "acceptance": "Removed non-runnable stubs from catalog/presets/UI; working Pre-LLM PII Firewall and Subtitle Editor stay live. SDK packages remain in packages/engines/ for self-hosters.",
-      "evidence": ["tests/unit/ai-phase3.test.ts"]
+      "status": "VERIFIED",
+      "title": "SHA-pinned GitHub Pages deploy, hardened audit:static, SRI, CycloneDX SBOM & SLSA v1.1 provenance",
+      "acceptance": "Exact-pinned deps, 8 unique GitHub Actions pinned to 40-char SHAs, hardened audit:static checks loopback hostnames, // refs, eval, storage bypass, and local paths.",
+      "evidence": [".github/workflows/release.yml", ".github/workflows/pages.yml", "scripts/audit-static.mjs", "scripts/generate-sri.mjs"]
     },
     {
       "id": "docker-airgap-runtime",
       "area": "infra",
-      "status": "blocked_locally",
+      "status": "BLOCKED",
       "title": "Runtime build & smoke probe of docker/Dockerfile.airgap",
-      "acceptance": "Dockerfile and non-root nginx config exist; requires Docker daemon host to build and probe container.",
+      "acceptance": "Requires a host with Docker daemon to build/probe container runtime and pin base image digest.",
       "evidence": ["docker/Dockerfile.airgap", "docker/nginx.airgap.conf"]
     },
     {
-      "id": "qr-reader-fallback",
+      "id": "qr-reader-software-fallback",
       "area": "web",
-      "status": "planned",
-      "title": "Software QR image decoder fallback when native BarcodeDetector is unavailable",
-      "acceptance": "Currently shows honest BarcodeDetector runtime probe on non-Chromium engines; WBQ1 paste decoder works in Send to Phone.",
+      "status": "NOT STARTED",
+      "title": "Pure-JS QR image upload decoder fallback when BarcodeDetector is absent (non-Chromium desktop)",
+      "acceptance": "Currently probes native BarcodeDetector honestly; WBQ1 paste decoder works in all browsers.",
       "evidence": []
+    },
+    {
+      "id": "tier2-ai-weights-and-libreoffice",
+      "area": "scope",
+      "status": "NOT APPLICABLE",
+      "title": "Unbundled heavy Tier 2 AI weights (BEN2, PaddleOCR, Moonshine, GLiNER) & server LibreOffice pagination",
+      "acceptance": "Excluded from static live UI by design; working deterministic Pre-LLM PII Firewall and SRT/VTT Subtitle Editor remain live.",
+      "evidence": ["docs/traceability.md"]
     }
   ]
 }

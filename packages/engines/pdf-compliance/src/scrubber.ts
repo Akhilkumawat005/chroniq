@@ -1,4 +1,5 @@
 import { Unzip, UnzipInflate, zipSync, type Unzipped } from 'fflate';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFStream } from 'pdf-lib';
 import { MAX_DECOMPRESSED_BYTES } from '@workbench/core';
 
 export interface ImageScrubResult {
@@ -272,12 +273,21 @@ const OLE2_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] as const;
 const MINIMAL_CORE_XML =
   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"></cp:coreProperties>';
 
+const FORBIDDEN_ZIP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isUnsafeZipPath(name: string): boolean {
+  if (name.length === 0 || name.startsWith('/') || name.startsWith('\\') || name.includes('\\') || name.includes('\0')) {
+    return true;
+  }
+  return name.split('/').some((seg) => seg === '..' || FORBIDDEN_ZIP_KEYS.has(seg));
+}
+
 function safeStreamingUnzip(
   archiveBytes: Uint8Array,
   maxTotalBytes: number,
   maxEntries = 10_000
 ): Unzipped {
-  const result: Unzipped = {};
+  const result: Unzipped = Object.create(null) as Unzipped;
   const maxRatio = 250;
   let actualTotal = 0;
   let entryCount = 0;
@@ -287,6 +297,10 @@ function safeStreamingUnzip(
   unzipper.register(UnzipInflate);
   unzipper.onfile = (file) => {
     if (streamError !== null) return;
+    if (isUnsafeZipPath(file.name)) {
+      streamError = new Error(`OOXML entry path rejected by security guard: "${file.name}".`);
+      return;
+    }
     entryCount += 1;
     if (entryCount > maxEntries) {
       streamError = new Error(`OOXML archive exceeded maximum entry limit (${maxEntries}).`);
@@ -295,6 +309,10 @@ function safeStreamingUnzip(
     const declared = file.originalSize ?? 0;
     if (declared < 0 || declared > maxTotalBytes) {
       streamError = new Error(`OOXML entry "${file.name}" exceeds ${Math.round(maxTotalBytes / (1024 * 1024))} MB RAM guard.`);
+      return;
+    }
+    if (declared > 65_536 && archiveBytes.byteLength > 0 && declared / archiveBytes.byteLength > maxRatio) {
+      streamError = new Error(`OOXML entry "${file.name}" triggered declared ZIP-bomb expansion ratio guard (>${maxRatio}x).`);
       return;
     }
     const chunks: Uint8Array[] = [];
@@ -308,10 +326,12 @@ function safeStreamingUnzip(
       entryBytes += data.byteLength;
       actualTotal += data.byteLength;
       if (actualTotal > maxTotalBytes) {
+        chunks.length = 0;
         streamError = new Error(`OOXML inflated payload exceeded ${Math.round(maxTotalBytes / (1024 * 1024))} MB RAM guard at "${file.name}".`);
         return;
       }
-      if (entryBytes > 1024 * 1024 && archiveBytes.byteLength > 0 && entryBytes / archiveBytes.byteLength > maxRatio) {
+      if (actualTotal > 65_536 && archiveBytes.byteLength > 0 && actualTotal / archiveBytes.byteLength > maxRatio) {
+        chunks.length = 0;
         streamError = new Error(`OOXML entry "${file.name}" triggered ZIP-bomb expansion ratio guard (>${maxRatio}x).`);
         return;
       }
@@ -319,10 +339,13 @@ function safeStreamingUnzip(
       if (final) {
         const merged = new Uint8Array(entryBytes);
         let pos = 0;
-        for (const chunk of chunks) {
+        for (let i = 0; i < chunks.length; i += 1) {
+          const chunk = chunks[i]!;
           merged.set(chunk, pos);
           pos += chunk.byteLength;
+          chunks[i] = new Uint8Array(0);
         }
+        chunks.length = 0;
         result[file.name] = merged;
       }
     };
@@ -330,14 +353,127 @@ function safeStreamingUnzip(
   };
 
   const sliceSize = 65_536;
-  for (let offset = 0; offset < archiveBytes.byteLength; offset += sliceSize) {
-    const end = Math.min(offset + sliceSize, archiveBytes.byteLength);
-    unzipper.push(archiveBytes.subarray(offset, end), end >= archiveBytes.byteLength);
+  try {
+    for (let offset = 0; offset < archiveBytes.byteLength; offset += sliceSize) {
+      const end = Math.min(offset + sliceSize, archiveBytes.byteLength);
+      unzipper.push(archiveBytes.subarray(offset, end), end >= archiveBytes.byteLength);
+      if (streamError !== null) throw streamError;
+    }
+    if (archiveBytes.byteLength === 0) unzipper.push(archiveBytes, true);
+  } catch (err) {
     if (streamError !== null) throw streamError;
+    throw new Error(`Corrupt OOXML ZIP stream: ${err instanceof Error ? err.message : String(err)}`);
   }
-  if (archiveBytes.byteLength === 0) unzipper.push(archiveBytes, true);
   if (streamError !== null) throw streamError;
   return result;
+}
+
+export interface PdfDeepScrubResult {
+  readonly bytes: Uint8Array;
+  readonly removedActions: readonly string[];
+  readonly strippedInfoFields: boolean;
+  readonly strippedXmp: boolean;
+}
+
+/**
+ * Deeply scrubs PDF /Info (all keys, including custom keys), Catalog/page/XObject XMP /Metadata,
+ * /PieceInfo, /Names/JavaScript, /Names/EmbeddedFiles, /AF, /OpenAction, /AA (Catalog/pages/AcroForm/Annots),
+ * and dangerous annotation /A actions, then saves a fresh object-stream PDF.
+ * Pair with repairPdfWithQpdf() in Zone B to collapse incremental update history (%%EOF -> 1).
+ */
+export async function scrubPdfDeep(pdfBytes: Uint8Array): Promise<PdfDeepScrubResult> {
+  const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false });
+  const removedActions: string[] = [];
+  let strippedXmp = false;
+  let strippedInfoFields = false;
+
+  // Delete ALL /Info dictionary entries (including custom keys like /Company).
+  const infoRef = doc.context.trailerInfo.Info;
+  if (infoRef !== undefined) {
+    const infoDict = doc.context.lookupMaybe(infoRef, PDFDict);
+    if (infoDict !== undefined) {
+      for (const key of infoDict.keys()) {
+        infoDict.delete(key);
+        strippedInfoFields = true;
+      }
+    }
+    delete doc.context.trailerInfo.Info;
+    strippedInfoFields = true;
+  }
+
+  const stripDictKeys = (dict: PDFDict, label: string, keys: readonly string[]): void => {
+    for (const k of keys) {
+      const name = PDFName.of(k);
+      if (!dict.has(name)) continue;
+      dict.delete(name);
+      if (k === 'Metadata') strippedXmp = true;
+      else removedActions.push(`${label} /${k}`);
+    }
+  };
+
+  const catalog = doc.catalog;
+  stripDictKeys(catalog, 'Catalog', ['Metadata', 'OpenAction', 'AA', 'PieceInfo', 'AF']);
+
+  const namesDict = catalog.lookupMaybe(PDFName.of('Names'), PDFDict);
+  if (namesDict !== undefined) {
+    stripDictKeys(namesDict, 'Catalog /Names', ['JavaScript', 'EmbeddedFiles']);
+  }
+
+  const acroForm = catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict);
+  if (acroForm !== undefined) {
+    stripDictKeys(acroForm, 'AcroForm', ['AA']);
+    const fields = acroForm.lookupMaybe(PDFName.of('Fields'), PDFArray);
+    if (fields !== undefined) {
+      for (let fi = 0; fi < fields.size(); fi += 1) {
+        const fd = doc.context.lookupMaybe(fields.get(fi), PDFDict);
+        if (fd !== undefined) stripDictKeys(fd, `Field[${fi}]`, ['AA', 'A']);
+      }
+    }
+  }
+
+  const DANGEROUS_ACTIONS = new Set(['/JavaScript', '/Launch', '/SubmitForm', '/URI', '/ImportData', '/RichMediaExecute']);
+  for (let i = 0; i < doc.getPageCount(); i += 1) {
+    const page = doc.getPage(i);
+    stripDictKeys(page.node, `Page ${i + 1}`, ['Metadata', 'AA', 'PieceInfo']);
+
+    const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+    if (annots !== undefined) {
+      for (let ai = 0; ai < annots.size(); ai += 1) {
+        const ad = doc.context.lookupMaybe(annots.get(ai), PDFDict);
+        if (ad === undefined) continue;
+        stripDictKeys(ad, `Page ${i + 1} Annot[${ai}]`, ['AA', 'Metadata']);
+        const actionDict = ad.lookupMaybe(PDFName.of('A'), PDFDict);
+        if (actionDict !== undefined) {
+          const s = actionDict.get(PDFName.of('S'))?.toString() ?? '';
+          if (DANGEROUS_ACTIONS.has(s) || actionDict.has(PDFName.of('JS'))) {
+            ad.delete(PDFName.of('A'));
+            removedActions.push(`Page ${i + 1} Annot[${ai}] /A (${s || 'JS'})`);
+          }
+        }
+      }
+    }
+
+    const resources = page.node.lookupMaybe(PDFName.of('Resources'), PDFDict);
+    const xobjects = resources?.lookupMaybe(PDFName.of('XObject'), PDFDict);
+    if (xobjects !== undefined) {
+      for (const xKey of xobjects.keys()) {
+        const xo = xobjects.get(xKey);
+        const resolved = xo instanceof PDFRef ? doc.context.lookup(xo) : xo;
+        const xDict = resolved instanceof PDFStream
+          ? resolved.dict
+          : resolved instanceof PDFDict
+            ? resolved
+            : undefined;
+        if (xDict !== undefined && xDict.has(PDFName.of('Metadata'))) {
+          xDict.delete(PDFName.of('Metadata'));
+          strippedXmp = true;
+        }
+      }
+    }
+  }
+
+  const out = await doc.save({ useObjectStreams: true });
+  return { bytes: out, removedActions, strippedInfoFields, strippedXmp };
 }
 
 /**
@@ -371,7 +507,7 @@ export function scrubOoxmlForensics(input: Uint8Array, maxDecompressedBytes = MA
 
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', { fatal: false });
-  const out: Record<string, Uint8Array> = {};
+  const out: Record<string, Uint8Array> = Object.create(null) as Record<string, Uint8Array>;
   const strippedEntries: string[] = [];
   const findings: string[] = [];
   let externalLinksNeutralized = 0;

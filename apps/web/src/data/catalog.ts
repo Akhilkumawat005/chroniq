@@ -134,27 +134,27 @@ export const STUDIO_CATALOG: readonly StudioRoadmapItem[] = [
   },
   {
     id: 'pdf-compliance',
-    name: 'Compliance PDF, Scrubber & Typst',
+    name: 'Compliance PDF & Deep Scrubber',
     phase: 2,
     tier: 1,
     status: 'ready',
-    summary: 'AES-256 PDF 2.0 locking, PAdES incremental signing, Sanitize-by-Reconstruction, forensic scrubber & Typst WASM.'
+    summary: 'AES-256 PDF 2.0 locking, qpdf-wasm unlock/repair, PAdES incremental signing, 200 DPI Sanitize-by-Reconstruction & forensic scrubber.'
   },
   {
     id: 'media-webcodecs',
-    name: 'WebCodecs Hardware Media Studio',
+    name: 'WebCodecs & Audio DSP Studio',
     phase: 2,
     tier: 1,
     status: 'ready',
-    summary: 'Mediabunny + WebCodecs lossless MOV→MP4 transmuxing, trim, crop, resize & AAC/MP3/FLAC encoders.'
+    summary: 'Native WebCodecs capability probe, Web Audio DSP (WAV export), DTMF/synth generators & local frame inspection.'
   },
   {
     id: 'data-forensics',
-    name: 'SQL, Parquet & Dev Forensics Studio',
+    name: 'Parquet, HAR & Dev Forensics Studio',
     phase: 2,
     tier: 1,
     status: 'ready',
-    summary: 'DuckDB-WASM, Hyparquet preview, HAR secret sanitizer with visual diff, Protobuf decoder & noble crypto recipes.'
+    summary: 'Hyparquet preview, HAR secret sanitizer with visual diff, Protobuf wire decoder, MessagePack/CBOR & @noble crypto recipes.'
   },
   {
     id: 'ai-tier2',

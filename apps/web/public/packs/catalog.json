@@ -24,23 +24,23 @@
       "assets": []
     },
     {
-      "id": "pdf-compliance-typst",
-      "title": "Compliance PDF & Typst WASM Pack",
+      "id": "pdf-compliance-pack",
+      "title": "Compliance PDF & OOXML Pack",
       "tier": 1,
       "sizeBytes": 29360128,
       "license": "Apache-2.0 / MIT",
-      "description": "PDF.js, qpdf WASM, AES-256 locking, PAdES incremental signing, forensic scrubber, and Typst WASM.",
+      "description": "PDF.js, qpdf WASM, AES-256 locking, PAdES incremental signing, deep forensic scrubber & offline Office converters.",
       "autoInstall": false,
       "phaseAvailable": 2,
       "assets": []
     },
     {
-      "id": "duckdb-forensics",
-      "title": "DuckDB-WASM & Data Forensics Pack",
+      "id": "data-forensics-pack",
+      "title": "Data Forensics & Parquet Pack",
       "tier": 1,
       "sizeBytes": 31457280,
       "license": "MIT",
-      "description": "Local DuckDB-WASM SQL engine, Hyparquet preview, HAR secret sanitizer & Protobuf wire decoder.",
+      "description": "Hyparquet instant preview, HAR secret sanitizer, Protobuf wire decoder, MessagePack/CBOR & @noble crypto recipes.",
       "autoInstall": false,
       "phaseAvailable": 2,
       "assets": []

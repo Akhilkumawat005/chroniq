@@ -248,7 +248,7 @@ export function convertUnit(family: UnitFamily, value: number, from: string, to:
 }
 
 export function isoWeekNumber(date: Date): number {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const day = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - day);
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
@@ -256,14 +256,14 @@ export function isoWeekNumber(date: Date): number {
 }
 
 export function countWorkingDays(start: Date, end: Date): number {
-  let a = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-  const b = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  let a = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+  const b = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()));
   if (a > b) return 0;
   let count = 0;
   while (a <= b) {
-    const dow = a.getDay();
+    const dow = a.getUTCDay();
     if (dow !== 0 && dow !== 6) count += 1;
-    a = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1);
+    a = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate() + 1));
   }
   return count;
 }

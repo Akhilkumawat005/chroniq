@@ -139,7 +139,7 @@ export function WorkspaceFrame({
                 key={r.id}
                 type="button"
                 onClick={() => onOpenTool(r)}
-                className="cq-panel-elevated cq-hover-card flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left"
+                className="cq-panel-elevated cq-hover-card flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-start"
               >
                 <span className="truncate text-xs font-medium">{r.name}</span>
                 <ArrowRight className="cq-text-dim h-3.5 w-3.5 shrink-0" />

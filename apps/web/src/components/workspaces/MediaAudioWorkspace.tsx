@@ -41,13 +41,20 @@ export default function MediaAudioWorkspace(props: Props) {
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const mountedRef = useRef(true);
+  const videoUrlRef = useRef<string | null>(null);
 
-  useEffect(() => () => {
-    if (timerRef.current !== null) window.clearInterval(timerRef.current);
-    try { oscRef.current?.stop(); } catch { /* Already stopped */ }
-    void synthCtxRef.current?.close();
-    try { recorderRef.current?.stop(); } catch { /* Already stopped */ }
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      try { oscRef.current?.stop(); } catch { /* Already stopped */ }
+      void synthCtxRef.current?.close();
+      try { recorderRef.current?.stop(); } catch { /* Already stopped */ }
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
+    };
   }, []);
 
   const stopCapture = (): void => {
@@ -73,6 +80,10 @@ export default function MediaAudioWorkspace(props: Props) {
         stream = await md.getUserMedia({ audio: true });
       } else {
         stream = await md.getUserMedia({ video: true, audio: tool.slug === 'webcam-recorder' });
+      }
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
       }
       streamRef.current = stream;
       setCapturing(true);
@@ -224,7 +235,29 @@ export default function MediaAudioWorkspace(props: Props) {
     setStatus(p === 'sweep' ? 'Playing 120 Hz → 4 kHz frequency sweep' : `Playing ${hz} Hz pure sine wave locally`);
   };
 
+  const playDtmfPair = (lowHz: number, highHz: number, keyLabel: string): void => {
+    stopSynth();
+    const ctx = new AudioContext();
+    synthCtxRef.current = ctx;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.1;
+    const oscLow = ctx.createOscillator();
+    const oscHigh = ctx.createOscillator();
+    oscLow.frequency.value = lowHz;
+    oscHigh.frequency.value = highHz;
+    oscLow.connect(gain);
+    oscHigh.connect(gain);
+    gain.connect(ctx.destination);
+    oscLow.start();
+    oscHigh.start();
+    oscLow.stop(ctx.currentTime + 0.25);
+    oscHigh.stop(ctx.currentTime + 0.25);
+    oscRef.current = oscLow;
+    setStatus(`Played DTMF "${keyLabel}" (${lowHz} Hz + ${highHz} Hz)`);
+  };
+
   const handleAudioFile = async (f: File): Promise<void> => {
+    setCaptureError(null);
     const ab = await f.arrayBuffer();
     const ctx = new AudioContext();
     try {
@@ -258,6 +291,8 @@ export default function MediaAudioWorkspace(props: Props) {
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         setStatus(`Exported processed lossless 16-bit WAV (${wav.byteLength} B)`);
       }
+    } catch (err) {
+      setCaptureError(err instanceof Error ? err.message : String(err));
     } finally {
       await ctx.close();
     }
@@ -302,9 +337,14 @@ export default function MediaAudioWorkspace(props: Props) {
             </div>
             {p === 'dtmf' && (
               <div className="grid max-w-xs grid-cols-3 gap-2">
-                {[697, 770, 852, 941, 1209, 1336, 1477, 1633, 440].map((hz, i) => (
-                  <button key={i} type="button" onClick={() => playTone(hz)} className="cq-btn-ghost rounded-lg py-3 font-mono font-bold">
-                    {['1', '2', '3', '4', '5', '6', '7', '8', '9'][i]}
+                {([
+                  ['1', 697, 1209], ['2', 697, 1336], ['3', 697, 1477],
+                  ['4', 770, 1209], ['5', 770, 1336], ['6', 770, 1477],
+                  ['7', 852, 1209], ['8', 852, 1336], ['9', 852, 1477],
+                  ['*', 941, 1209], ['0', 941, 1336], ['#', 941, 1477]
+                ] as const).map(([label, low, high]) => (
+                  <button key={label} type="button" onClick={() => playDtmfPair(low, high, label)} aria-label={`DTMF ${label}`} className="cq-btn-ghost rounded-lg py-3 font-mono font-bold">
+                    {label}
                   </button>
                 ))}
               </div>
@@ -349,8 +389,10 @@ export default function MediaAudioWorkspace(props: Props) {
               <input ref={fileRef} type="file" accept="video/*" className="hidden" onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
-                if (videoUrl) URL.revokeObjectURL(videoUrl);
-                setVideoUrl(URL.createObjectURL(f));
+                if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
+                const nextUrl = URL.createObjectURL(f);
+                videoUrlRef.current = nextUrl;
+                setVideoUrl(nextUrl);
                 setStatus(`Loaded ${f.name} locally`);
               }} />
             </div>
@@ -379,6 +421,7 @@ export default function MediaAudioWorkspace(props: Props) {
               </button>
               <input ref={fileRef} type="file" accept="audio/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleAudioFile(f); }} />
             </div>
+            {captureError && <div role="alert" className="cq-danger-box rounded-xl p-3">{captureError}</div>}
             {info && <div className="cq-well rounded-lg px-3 py-2 font-mono">{info}</div>}
             {peaks.length > 0 && (
               <svg viewBox="0 0 800 120" className="w-full rounded-xl border cq-divider bg-slate-950">

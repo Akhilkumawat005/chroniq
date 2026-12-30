@@ -67,12 +67,12 @@
 | Capability | Typical Online Tool Sites | Chroniq |
 | :--- | :--- | :--- |
 | **File privacy** | Uploads files or relies on unverified promises | Processing frame locked to `connect-src 'none'` with a live **Run Privacy Test** probe |
-| **Architecture** | Hundreds of thin, main-thread wrappers & CDNs | **575 tools** projected from shared, worker-isolated engines into **11 lazy workspaces** (`463 kB` / `142 kB` gzip initial JS) |
+| **Architecture** | Hundreds of thin, main-thread wrappers & CDNs | **575 tools** projected from shared, worker-isolated engines into **11 lazy workspaces** (`466 kB` / `143 kB` gzip initial JS) |
 | **Codecs & crypto** | `canvas.toBlob()`, RC4 PDF lock, fake hashes | MozJPEG, OxiPNG, WebP Sharp YUV, lazy AVIF, `qpdf-wasm` PDF unlock, `pdfjs-dist` render/extract, PDF 2.0 AES-256 (`V=5/R=6`), PKCS#7 signing, OWASP Argon2id + AES-256-GCM |
 | **Safety guards** | Silent file bloat or ZIP-bomb crashes | Monotonic **no-bloat guard** + **250 MB ZIP-bomb RAM guard** on every archive/OOXML parser |
 | **Offline & handoff** | Breaks without internet, cloud-only sharing | `chroniq-tier0-v3` Service Worker, opt-in AI packs (`0` auto-download), **real scannable ISO/IEC 18004 QR frames** (`WBQ1:`) |
 | **Large files & memory** | Crashes tabs or leaves files cached | 2 MB **OPFS** chunked streaming + **Private Mode** (zero disk writes, `0x00` buffer wipe) |
-| **Supply chain** | Floating `^`/`~` deps & external scripts | Exact-pinned deps, 40-char SHA-pinned Actions, 93 SHA-384 SRI assets, CycloneDX SBOM & Sigstore SLSA v1.1 provenance |
+| **Supply chain** | Floating `^`/`~` deps & external scripts | Exact-pinned deps, 40-char SHA-pinned Actions, 95 SHA-384 SRI assets, CycloneDX SBOM & Sigstore SLSA v1.1 provenance |
 
 ---
 
@@ -161,11 +161,11 @@ Open `http://127.0.0.1:4179/` (auto-falls back to the next free port if busy).
 
 ```bash
 npm run typecheck      # Strict TypeScript across all 14 projects
-npm run test:unit      # Vitest unit, security, crypto, corpus & catalog suite (14 files, 70 tests)
-npm run build          # Stage WASM, generate presets, Vite build, SW & SHA-384 SRI (93 assets)
+npm run test:unit      # Vitest unit, security, crypto, corpus & catalog suite (15 files, 84 tests)
+npm run build          # Stage WASM, generate presets, Vite build, SW & SHA-384 SRI (95 assets)
 npm run build:airgap   # Produce stripped static air-gap bundle in dist-airgap/
-npm run audit:static   # Enforce 0 external URLs, 0 inline scripts, 0 blob workers, 0 unpinned deps
-npm run test:e2e       # Offline Playwright E2E asserting 0 outbound network requests
+npm run audit:static   # Enforce 0 external URLs, 0 inline scripts/styles, 0 blob workers, 0 unpinned deps
+npm run test:e2e       # Offline Playwright E2E (2 suites incl. 15-flow PDF/SVG/ReDoS suite, 0 outbound)
 ```
 
 ---
@@ -211,7 +211,9 @@ Chroniq removes dead stubs rather than shipping fake outputs:
 | [docs/PRD.md](docs/PRD.md) | Product goals, constraints & user workflows |
 | [docs/LICENSES.md](docs/LICENSES.md) | Dependency license & copyleft audit matrix |
 | [docs/release-checklist.md](docs/release-checklist.md) | Verified CI runs, pinned Action SHAs & release notes |
-| [SECURITY.md](SECURITY.md) | Security policy & vulnerability reporting |
+| [docs/traceability.md](docs/traceability.md) | EARS requirements-to-test traceability matrix |
+| [docs/audit-report.md](docs/audit-report.md) | Independent 5-pass audit & remediation log |
+| [SECURITY.md](SECURITY.md) | Threat model, security policy & vulnerability reporting |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local development & contribution rules |
 
 ## License

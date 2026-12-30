@@ -231,18 +231,57 @@ export interface DiffRow {
   readonly right: string;
 }
 
+/**
+ * LCS-based line diff (Myers/DP bounded cleanly at 160k cells to stay fast & bounded in RAM).
+ * Falls back to index-paired comparison only for giant inputs exceeding the cell budget.
+ */
 export function computeLineDiff(a: string, b: string): DiffRow[] {
   const la = a.split(/\r?\n/);
   const lb = b.split(/\r?\n/);
-  const max = Math.max(la.length, lb.length);
-  const rows: DiffRow[] = [];
-  for (let i = 0; i < max; i += 1) {
-    const left = la[i] ?? '';
-    const right = lb[i] ?? '';
-    const kind =
-      left === right ? 'same' : i >= la.length ? 'added' : i >= lb.length ? 'removed' : 'changed';
-    rows.push({ line: i + 1, kind, left, right });
+  const m = la.length;
+  const n = lb.length;
+  if (m * n > 160_000) {
+    const max = Math.max(m, n);
+    const rows: DiffRow[] = [];
+    for (let i = 0; i < max; i += 1) {
+      const left = la[i] ?? '';
+      const right = lb[i] ?? '';
+      const kind =
+        left === right ? 'same' : i >= m ? 'added' : i >= n ? 'removed' : 'changed';
+      rows.push({ line: i + 1, kind, left, right });
+    }
+    return rows;
   }
+
+  const dp: Uint16Array[] = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+  for (let i = m - 1; i >= 0; i -= 1) {
+    const row = dp[i]!;
+    const nextRow = dp[i + 1]!;
+    for (let j = n - 1; j >= 0; j -= 1) {
+      if (la[i] === lb[j]) row[j] = (nextRow[j + 1] ?? 0) + 1;
+      else row[j] = Math.max(nextRow[j] ?? 0, row[j + 1] ?? 0);
+    }
+  }
+
+  const rows: DiffRow[] = [];
+  let i = 0;
+  let j = 0;
+  let lineNo = 1;
+  while (i < m && j < n) {
+    if (la[i] === lb[j]) {
+      rows.push({ line: lineNo++, kind: 'same', left: la[i]!, right: lb[j]! });
+      i += 1;
+      j += 1;
+    } else if ((dp[i + 1]?.[j] ?? 0) >= (dp[i]?.[j + 1] ?? 0)) {
+      rows.push({ line: lineNo++, kind: 'removed', left: la[i]!, right: '' });
+      i += 1;
+    } else {
+      rows.push({ line: lineNo++, kind: 'added', left: '', right: lb[j]! });
+      j += 1;
+    }
+  }
+  while (i < m) rows.push({ line: lineNo++, kind: 'removed', left: la[i++]!, right: '' });
+  while (j < n) rows.push({ line: lineNo++, kind: 'added', left: '', right: lb[j++]! });
   return rows;
 }
 
